@@ -107,6 +107,7 @@ func (s *Service) ExecuteApprovedRewritePrototype(ctx context.Context, approved 
 	}
 	if effect.pathErr != nil {
 		result.Content = []tools.Content{{Kind: tools.ContentText, Text: "The approved name could not be confirmed after the write attempt."}}
+		result.ErrorCode = "rewrite_post_write_name_unconfirmed"
 	}
 	if effect.outcome == readbrokerstudy.RewriteComplete && effect.pathErr == nil {
 		result.Content = []tools.Content{{Kind: tools.ContentText, Text: "The rewrite was verified on the approved file."}}

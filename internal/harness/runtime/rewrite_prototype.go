@@ -222,13 +222,15 @@ func (r *toolRuntime) runRewritePrototype(ctx context.Context, conversation, tur
 		return refused, err
 	}
 	switch choice {
-	case permissions.ApprovalDeny, permissions.ApprovalCancel:
-		response, responseErr := r.respondEditApproval(pending.ID, choice, "", request, epoch)
+	case permissions.ApprovalCancel:
+		// A user-requested turn cancellation wins even if an independent
+		// authority change made this pending approval stale while it was open.
+		r.coordinator.CancelConversation(conversation)
+		return tools.Result{Outcome: tools.OutcomeCancelled, ErrorCode: "cancelled"}, nil
+	case permissions.ApprovalDeny:
+		_, responseErr := r.respondEditApproval(pending.ID, choice, "", request, epoch)
 		if responseErr != nil {
 			return refused, responseErr
-		}
-		if response.Outcome == permissions.ApprovalCancelled {
-			return tools.Result{Outcome: tools.OutcomeCancelled, ErrorCode: "cancelled"}, nil
 		}
 		return tools.Result{Outcome: tools.OutcomeNotExecuted, ErrorCode: "edit_denied"}, nil
 	case permissions.ApprovalRedirect:

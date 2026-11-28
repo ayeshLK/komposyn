@@ -149,8 +149,10 @@ func TestProviderEditApprovalCancelDenyAndRedirect(t *testing.T) {
 		want       tools.Outcome
 		wantStop   bool
 		wantPrompt string
+		stale      bool
 	}{
 		{name: "cancel turn", choice: permissions.ApprovalCancel, want: tools.OutcomeCancelled, wantStop: true},
+		{name: "cancel turn after authority invalidation", choice: permissions.ApprovalCancel, want: tools.OutcomeCancelled, wantStop: true, stale: true},
 		{name: "deny", choice: permissions.ApprovalDeny, want: tools.OutcomeNotExecuted},
 		{name: "redirect", choice: permissions.ApprovalRedirect, redirect: "summarize instead", want: tools.OutcomeNotExecuted, wantPrompt: "summarize instead"},
 	} {
@@ -159,9 +161,13 @@ func TestProviderEditApprovalCancelDenyAndRedirect(t *testing.T) {
 			if err := registry.Register(createFileTool{}); err != nil {
 				t.Fatal(err)
 			}
-			r := newToolRuntime(ToolRuntimeConfig{Registry: registry, Approval: ToolApprovalFunc(func(context.Context, permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+			r := newToolRuntime(ToolRuntimeConfig{Registry: registry})
+			r.approval = ToolApprovalFunc(func(context.Context, permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+				if test.stale {
+					r.invalidateReadAuthority()
+				}
 				return test.choice, test.redirect, nil
-			})})
+			})
 			r.filesystemEditingEnabled = true
 			r.readAdmission = rewriteApprovalTestHost{execute: func(context.Context, *ApprovedRewritePrototype) (tools.Result, error) {
 				t.Fatal("edit reached the host without once approval")
@@ -181,6 +187,71 @@ func TestProviderEditApprovalCancelDenyAndRedirect(t *testing.T) {
 			result, activity, redirect, stop, capture := r.executeOne(context.Background(), "conversation", "turn", provider.ToolCall{CallID: "edit-call", ToolID: tools.CreateFileID, Arguments: arguments}, []tools.Definition{definition}, 4096, "", func() bool { return true }, nil, "provider")
 			if capture != nil || activity.Outcome != test.want || stop != test.wantStop || redirect != test.wantPrompt || result.IsError != (test.want != tools.OutcomeSucceeded) {
 				t.Fatalf("edit approval outcome result=%+v activity=%+v redirect=%q stop=%t capture=%v", result, activity, redirect, stop, capture)
+			}
+		})
+	}
+}
+
+func TestEditOutcomeMessageIncludesHostWarningAndRefusalReason(t *testing.T) {
+	for _, test := range []struct {
+		code, want string
+		outcome    tools.Outcome
+	}{
+		{code: "rewrite_post_write_name_unconfirmed", outcome: tools.OutcomeSucceeded, want: "Tool completed. The write was attempted, but the approved file name could not be confirmed"},
+		{code: "rewrite_post_write_name_unconfirmed", outcome: tools.OutcomePartial, want: "partially completed"},
+		{code: "edit_denied", outcome: tools.OutcomeNotExecuted, want: "approval was denied"},
+		{code: "edit_context_ambiguous", outcome: tools.OutcomeNotExecuted, want: "matches more than one position"},
+	} {
+		got := editOutcomeMessage(tools.Result{ErrorCode: test.code}, test.outcome)
+		if !strings.Contains(got, test.want) {
+			t.Errorf("editOutcomeMessage(%q, %q) = %q, want substring %q", test.code, test.outcome, got, test.want)
+		}
+	}
+}
+
+func TestProviderEditActivityReportsHostWarningAndRefusals(t *testing.T) {
+	for _, test := range []struct {
+		name, oldText, resultCode, resultContent, wantMessage, wantProvider string
+		choice                                                              permissions.ApprovalChoice
+		outcome                                                             tools.Outcome
+	}{
+		{name: "post-write path drift", oldText: "before", choice: permissions.ApprovalOnce, outcome: tools.OutcomeSucceeded, resultCode: "rewrite_post_write_name_unconfirmed", resultContent: "host warning", wantMessage: "approved file name could not be confirmed", wantProvider: "host warning"},
+		{name: "denied", oldText: "before", choice: permissions.ApprovalDeny, outcome: tools.OutcomeNotExecuted, wantMessage: "approval was denied", wantProvider: "approval was denied"},
+		{name: "ambiguous context", oldText: "aba", choice: permissions.ApprovalOnce, outcome: tools.OutcomeNotExecuted, wantMessage: "matches more than one position", wantProvider: "matches more than one position"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			registry := tools.NewRegistry()
+			if err := registry.Register(createFileTool{}); err != nil {
+				t.Fatal(err)
+			}
+			r := newToolRuntime(ToolRuntimeConfig{Registry: registry})
+			r.filesystemEditingEnabled = true
+			r.approval = ToolApprovalFunc(func(context.Context, permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+				return test.choice, "", nil
+			})
+			r.readAdmission = rewriteApprovalTestHost{execute: func(context.Context, *ApprovedRewritePrototype) (tools.Result, error) {
+				if test.resultCode == "" {
+					t.Fatal("edit reached host without approval or with ambiguous context")
+				}
+				return tools.Result{Outcome: test.outcome, ErrorCode: test.resultCode, Content: []tools.Content{{Kind: tools.ContentText, Text: test.resultContent}}}, nil
+			}}
+			base := "before"
+			if test.name == "ambiguous context" {
+				base = "ababa"
+			}
+			r.retainRewritePrototypeRead(privateReadCaptureRecord{
+				operation: string(tools.ReadFileID), rewriteRevision: "revision", target: filepath.Join(t.TempDir(), "file"), root: t.TempDir(),
+				destination: "provider", conversationID: "conversation", callID: "read-call", identity: "1:2:32768",
+				admission: "admission", serviceID: "service", expires: time.Now().Add(time.Minute), bytes: []byte(base),
+			})
+			t.Cleanup(r.invalidateReadAuthority)
+			arguments, err := json.Marshal(tools.EditFileInput{ReadCallID: "read-call", OldText: test.oldText, NewText: "after"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, activity, _, stop, _ := r.executeOne(context.Background(), "conversation", "turn", provider.ToolCall{CallID: "edit-call", ToolID: tools.CreateFileID, Arguments: arguments}, []tools.Definition{tools.CreateFileDefinition()}, 4096, "", func() bool { return true }, nil, "provider")
+			if activity.Outcome != test.outcome || !strings.Contains(activity.Message, test.wantMessage) || stop || !strings.Contains(result.Content, test.wantProvider) {
+				t.Fatalf("edit result=%+v activity=%+v stop=%t, want message %q", result, activity, stop, test.wantMessage)
 			}
 		})
 	}

@@ -1326,12 +1326,20 @@ func (r *toolRuntime) executeOne(ctx context.Context, conversationID, turnID str
 
 func editOutcomeMessage(result tools.Result, outcome tools.Outcome) string {
 	switch result.ErrorCode {
+	case "edit_context_ambiguous":
+		return "Edit was not executed: the selected text matches more than one position in the approved read."
+	case "edit_denied":
+		return "Edit was not executed because approval was denied."
+	case "edit_read_required":
+		return "Edit was not executed because its approved file read is missing or no longer valid. Read the file again and propose a new edit."
 	case "rewrite_target_missing":
 		return "Edit conflict: the approved file name is missing or was renamed. Read the file again and propose a new edit."
 	case "rewrite_target_changed":
 		return "Edit conflict: the approved file or its contents changed before the write. Read the file again and propose a new edit."
 	case "rewrite_metadata_unverified":
 		return "Edit was not executed because the file metadata is outside the supported profile."
+	case "rewrite_post_write_name_unconfirmed":
+		return toolOutcomeMessage(outcome) + " The write was attempted, but the approved file name could not be confirmed afterward. Inspect the file before relying on its path."
 	}
 	return toolOutcomeMessage(outcome)
 }

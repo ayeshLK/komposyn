@@ -158,16 +158,20 @@ Mutation design is tracked separately in
 The source-level `F_SETLEASE(F_WRLCK)` candidate observations and their limits
 are recorded in the [existing-file edit feasibility study](file-lease-revision-binding-study.md).
 The scoped negative research disposition for existing-file editing was
-accepted when #320 closed on 2026-11-19 after PR #340. See the [#320 closeout
-record](issue-320-closeout.md). Editing remains deferred with no accepted
-replacement mechanism. Its accepted design boundary is recorded in
+accepted when #320 closed on 2026-11-19 after PR #340. That closeout records
+the evidence available at that date; PR #367 proposes a separate bounded
+replacement mechanism. See the [#320 closeout record](issue-320-closeout.md).
+Its accepted design boundary is recorded in
 [ADR-0010](../adr/0010-propose-approved-entry-replacement-for-file-editing.md).
 Creation has an accepted boundary and reviewed bounded
 stage/no-replace mechanism, and PR #359 merged the profile-gated shipping
 composition. See the [mutation deferral and resumption conditions](mutation-deferral.md).
-Discovery remains delivered in its supported profiles. Editing remains
-unavailable: #322 has no accepted positive mechanism, while #267 and #315
-remain open for their independent criteria. The accepted [editing boundary
+Discovery remains delivered in its supported profiles. The #320 disposition
+predates the mechanism proposed in PR #367. If PR #367 merges, source builds
+can register its bounded single-file edit on the documented Linux
+amd64/local-ext4/trusted-Bubblewrap profile after live checks. Tagged binaries
+include editing only when built from a release containing that merge. Issues
+#267 and #315 retain their independent criteria. The accepted [editing boundary
 record](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
 supersedes only ADR-0007's exact-object and strict revision-at-effect
 requirements; it selects no mechanism or supported profile.
@@ -175,8 +179,9 @@ requirements; it selects no mechanism or supported profile.
 The [editing mechanism proposal](editing-replacement-mechanism-proposal.md)
 compares concrete replacement primitives and specifies a candidate protocol,
 metadata/cleanup proof gaps, completion inspection and one bounded internal
-retry. It remains design-only; editing is unavailable and no prototype is
-authorized by that proposal.
+retry. It remains a design record; PR #367 implements a separately reviewed
+in-place rewrite path, whose source and tagged-binary availability follow the
+merge/release distinction above.
 
 The [runtime file object and approved-save decision](runtime-file-object-saves.md)
 records the accepted creation boundary from merged PR #343: coordinate runtime
@@ -242,8 +247,10 @@ amd64 with Bubblewrap's measured `ro-bind-fd` worker-image bind mode, successful
 fixed-worker composition, and a supported client-tool route. Other architectures
 and bind modes remain unavailable. Every listing requires once approval for the
 exact directory, effective options, and provider destination. Broad reads,
-editing and other mutations, and shell remain unavailable. Creation is a
-separate once-approved capability limited to the supported profile below.
+other mutations, and shell remain unavailable. Existing-file editing is
+separately conditional on PR #367's source composition and profile gates;
+tagged binaries require a release containing the merge. Creation is a separate
+once-approved capability limited to the supported profile below.
 
 The issue #316 `list_files` capability lists one selected directory level,
 with hidden and `.git` names omitted, bounded
@@ -411,7 +418,10 @@ above. One-file creation is separately available in merged source only on
 Linux amd64/local ext4 with trusted Bubblewrap `ro-bind-fd` and passing live
 owner, scope, policy, service and cleanup checks; tagged binary availability is
 separate. See the [creation lifecycle and evidence record](issue-321-lifecycle-acceptance.md).
-Editing, process, and network tools remain unavailable. OpenAI requests set
+Existing-file editing is additionally registered only when the PR #367
+composition and its host/profile checks are present; tagged binary availability
+requires a release containing the merge. Process and network tools remain
+unavailable. OpenAI requests set
 `store: false`; Anthropic requests use Messages. OpenAI API-key
 requests retain the configured output-token bound and encrypted reasoning
 continuation. The ChatGPT plan route follows the current SIWC preview subset:
@@ -572,8 +582,9 @@ tools are always available on supported routes. The host-backed `read_file`,
 `list_files`, and `search_files` capabilities are conditional on their reviewed
 Linux enforcement profiles and require separate once approval per invocation.
 Search additionally requires an ext4 target directory. Creation is separately
-conditional on its measured profile and once approval; editing, other
-filesystem mutations, process, web, and image tools remain unavailable. See the
+conditional on its measured profile and once approval; existing-file editing
+is separately conditional on the PR #367 composition and its measured profile.
+Other filesystem mutations, process, web, and image tools remain unavailable. See the
 [capability availability guide](capability-availability.md) for profile limits.
 
 The first keyboard event after a dialog appears is consumed to prevent a
@@ -654,8 +665,10 @@ trusted Bubblewrap profile and complete host-owned lifecycle. Search is
 restricted to the measured Linux amd64 descriptor-bind profile and ext4 target
 directories. These tools follow the approved opened-object contract; concurrent
 namespace changes mean it does not promise strict live pathname containment.
-Creation is separately available only on its measured profile; editing, other
-filesystem mutations, and shell remain unavailable.
+Creation is separately available only on its measured profile. Existing-file
+editing is separately available only with the PR #367 source and profile gates;
+tagged binaries require a release containing that merge. Other filesystem
+mutations and shell remain unavailable.
 See the [filesystem enforcement foundation](filesystem-enforcement-foundation.md)
 and [enablement policy and evidence](filesystem-enablement-policy.md) for
 guarantees, counterexamples, protected-path policy proposals, root-selection
@@ -684,7 +697,10 @@ does not provide revision-bound edit authority. Issue #319 is closed as
 negative research; #320 is closed as scoped negative editing research. The
 creation conclusions apply to those candidates at their measured revisions;
 PR #359 later delivered creation in source for its documented profile. Editing
-remains unavailable under #322. The [editing-boundary ADR](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
+was unavailable under #322 when this research was recorded. PR #367 proposes
+the first bounded source implementation; eligibility remains profile-gated,
+and tagged binaries require a release containing the merge. The
+[editing-boundary ADR](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
 supersedes ADR-0007's exact-object and strict revision-at-effect requirements;
 it selects no mechanism or enablement. The decision records are [accepted
 ADR-0006](../adr/0006-proposed-negative-closeout-for-tested-file-creation-candidates.md)
