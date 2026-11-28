@@ -3587,6 +3587,8 @@ func TestCompletedReadCaptureSurvivesTransientCreationBarrierBeforeProviderHando
 type creationBarrierCaptureProvider struct {
 	path, callID     string
 	want             string
+	editCallID       string
+	edit             *tools.EditFileInput
 	requests         int
 	capturePublished bool
 	captureCount     int
@@ -3633,7 +3635,7 @@ func (p *creationBarrierCaptureProvider) StreamChat(ctx context.Context, request
 	}
 	p.requests++
 	for _, message := range request.Messages {
-		if message.ToolResult != nil && message.ToolResult.CallID == p.callID && strings.Contains(message.ToolResult.Content, p.want) && !message.ToolResult.IsError {
+		if !p.capturePublished && message.ToolResult != nil && message.ToolResult.CallID == p.callID && strings.Contains(message.ToolResult.Content, p.want) && !message.ToolResult.IsError {
 			p.capturePublished = true
 			p.captureCount++
 		}
@@ -3643,6 +3645,17 @@ func (p *creationBarrierCaptureProvider) StreamChat(ctx context.Context, request
 	}
 	if p.captureCount != 1 || !p.barrierRetired {
 		return provider.Result{}, fmt.Errorf("private capture did not survive one transient barrier before handoff: count=%d barrier_retired=%t", p.captureCount, p.barrierRetired)
+	}
+	editRequested := false
+	for _, message := range request.Messages {
+		if message.Role == provider.RoleUser && strings.Contains(message.Text, "edit approved") {
+			editRequested = true
+		}
+	}
+	if p.edit != nil && editRequested {
+		arguments, _ := json.Marshal(p.edit)
+		callRaw, _ := json.Marshal(map[string]any{"type": "function_call", "id": "item-" + p.editCallID, "call_id": p.editCallID, "name": string(tools.CreateFileID), "arguments": string(arguments), "status": "completed"})
+		return provider.Result{Outcome: provider.OutcomeCompleted, Completion: provider.CompletionToolCalls, Text: "edit", Native: []json.RawMessage{callRaw}, ToolCalls: []provider.ToolCall{{CallID: p.editCallID, ToolID: tools.CreateFileID, Arguments: arguments}}}, nil
 	}
 	message, _ := json.Marshal(map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]any{"type": "output_text", "text": "continued"}}})
 	return provider.Result{Outcome: provider.OutcomeCompleted, Completion: provider.CompletionFinal, Text: "continued", Native: []json.RawMessage{message}}, nil

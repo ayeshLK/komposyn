@@ -31,9 +31,9 @@ bind mount created by that helper. It asks before mounting; see its `--help`
 output for the complete operations and prerequisites.
 
 Current runner SHA-256:
-`1ab42c2213a0e16836e62310efec78dceb4594f5c8dbc2e1467e14e2ec97593c`.
+`ef60c6b113300151322518dc087c5314b66ce8e7a0f68856e2da19682a02b357`.
 Current overlay SHA-256:
-`25066911d13592181d5d55c89d43b51a45a901c121ea93f2338a39f98f6ed60e`.
+`64e8c8ead7ede34fc222652892188cfaa3823e492f3f8f2a3233f419da80abf2`.
 The test bundle also records these hashes from the exact reviewed candidate.
 The tracked host-independent results are in
 [`docs/harness/read-broker-composition-native-acceptance.md`](../../docs/harness/read-broker-composition-native-acceptance.md).

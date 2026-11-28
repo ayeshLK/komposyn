@@ -91,8 +91,22 @@ approval does not permit a second read. Choosing or changing the working
 directory grants no read access.
 Auth/settings protected identities remain denied;
 provider-source reads, unavailable backends, and unsupported routes remain
-unavailable. Creation is separately gated to its measured profile; editing,
-other mutations, and shell remain unavailable. Stage 6 native evidence is
+unavailable. Creation remains separately gated to its measured profile. The
+candidate single-file edit flow extends `apply_patch` on that Linux amd64,
+local-ext4, trusted Bubblewrap descriptor-bind profile. Creation keeps its
+`{"path":"relative/file","content":"..."}` request and refuses an existing
+destination. Editing uses
+`{"read_call_id":"...","old_text":"...","new_text":"..."}`; the host
+derives target and original bytes from the complete `read_file` result approved
+in the same conversation and provider destination. The old text must match
+exactly once. The approval shows the exact target and complete diff, and one
+explicit once approval authorizes the frozen result. A missing, renamed,
+replaced, or changed target before worker release is a conflict; reread and
+propose again. The retained file is rewritten from offset zero and truncated
+to the approved length. Interruption can leave partial bytes; detected name
+changes are reported separately. There is no replay or rollback. Other
+mutations and shell remain unavailable. This candidate implementation is
+awaiting native evidence review and maintainer decision before merge. Stage 6 native evidence is
 limited to the recorded Linux amd64/Bubblewrap 0.9.0 environment; it is not
 production-provider or
 cross-platform acceptance. The launch directory is shown as the working

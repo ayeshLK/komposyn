@@ -1993,15 +1993,15 @@ func TestNativeServiceMetadataFIEMAP(t *testing.T) {
 	refuse("late_xattr", f.target, "revalidate", "xattrs_present")
 }
 
-func TestNativeRewritePrototypeComposedReadAndApprovedRewrite(t *testing.T) {
+func TestNativeRewriteProviderDispatchApprovedEdit(t *testing.T) {
 	r := nativeReport(t)
 	r.Limitations = []string{
 		"One synthetic UTF-8 file, one retained approved edit and one reported host profile.",
-		"The provider is a scripted in-process fixture; no network request or production tool registration is used.",
-		"The write is performed only by the trusted Bubblewrap rewrite worker through the opt-in test runtime.",
+		"The provider is a scripted in-process fixture; no network request is made. The normal profile-gated apply_patch registration and chat dispatch are used.",
+		"The write is performed by the trusted Bubblewrap rewrite worker after the normal once-approval interaction.",
 	}
 	if stdruntime.GOARCH != "amd64" {
-		r.Status, r.UnavailableReason = "unavailable", "rewrite prototype acceptance requires Linux amd64"
+		r.Status, r.UnavailableReason = "unavailable", "native rewrite acceptance requires Linux amd64"
 		r.CleanupConfirmed = true
 		t.Skip(r.UnavailableReason)
 	}
@@ -2052,7 +2052,10 @@ func TestNativeRewritePrototypeComposedReadAndApprovedRewrite(t *testing.T) {
 	r.RewriteInitialUID, r.RewriteInitialGID = initial.Uid, initial.Gid
 	r.RewriteInitialXattr = string(initialXattr)
 
-	fixture := &creationBarrierCaptureProvider{path: f.target, callID: callID, want: base, barrierRetired: true}
+	fixture := &creationBarrierCaptureProvider{
+		path: f.target, callID: callID, want: base, barrierRetired: true,
+		editCallID: "rewrite-approved-edit", edit: &tools.EditFileInput{ReadCallID: callID, OldText: suffix, NewText: ""},
+	}
 	providers, err := model.NewRegistry(fixture)
 	if err != nil {
 		t.Fatal("create scripted provider registry", err)
@@ -2081,8 +2084,7 @@ func TestNativeRewritePrototypeComposedReadAndApprovedRewrite(t *testing.T) {
 	clarification := runtime.ToolClarificationFunc(func(context.Context, runtime.ClarificationRequest) (runtime.ClarificationResponse, error) {
 		return runtime.ClarificationResponse{}, errors.New("unexpected clarification")
 	})
-	config := runtime.BundledConversationToolRuntimeConfigWithFilesystemRead(approval, clarification, f.service)
-	config.EnableRewritePrototype = true
+	config := runtime.BundledConversationToolRuntimeConfigWithFilesystemCreation(approval, clarification, f.service)
 	chat := runtime.NewChatWithToolRuntime(providers, f.auth, nil, config)
 	selection := chat.Discover(nativeContext(t))
 	if len(selection.Models) != 1 {
@@ -2108,9 +2110,12 @@ func TestNativeRewritePrototypeComposedReadAndApprovedRewrite(t *testing.T) {
 		t.Fatal("composed read did not use and join the actual native read worker")
 	}
 	r.VerifiedReturnedBytes = true
-	result, rewriteErr := chat.RunRewritePrototype(nativeContext(t), runtime.RewritePrototypeRequest{
-		ReadCallID: callID, Destination: destination, Base: base, Content: replacement,
-	})
+	editTurn, rewriteErr := chat.Send(nativeContext(t), "edit approved file: remove the trailing marker", nil)
+	result := tools.Result{Outcome: tools.OutcomeUnknown}
+	if len(editTurn.ToolActivities) == 1 {
+		result.Outcome = editTurn.ToolActivities[0].Outcome
+		result.ErrorCode = editTurn.ToolActivities[0].Message
+	}
 	r.RewriteWriteAttempts = f.tracked.rewriteAttemptCount()
 	if approvalCount != 2 || saveDiff == "" {
 		t.Fatalf("complete save diff was not approved exactly once: approvals=%d", approvalCount)
@@ -2119,7 +2124,7 @@ func TestNativeRewritePrototypeComposedReadAndApprovedRewrite(t *testing.T) {
 	r.RewriteDiffSHA256 = hex.EncodeToString(diffHash[:])
 	r.RewriteApprovedDiff = strings.ReplaceAll(saveDiff, f.target, "<rewrite-fixture>")
 
-	if rewriteErr != nil || result.Outcome != tools.OutcomeSucceeded {
+	if rewriteErr != nil || editTurn.Outcome != provider.OutcomeCompleted || result.Outcome != tools.OutcomeSucceeded {
 		r.RewriteRefusalCode = result.ErrorCode
 		t.Fatalf("approved native rewrite failed: outcome=%s error_code=%s err=%v", result.Outcome, result.ErrorCode, rewriteErr)
 	}

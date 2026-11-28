@@ -256,6 +256,11 @@ func WithBoundedFilesystemCreation(config ToolRuntimeConfig, host FilesystemCrea
 	if host == nil || !host.CreationCapabilityRegistrationAvailable() {
 		return config
 	}
+	// The rewrite host is deliberately required in addition to creation's
+	// measured registration gate. Other platforms retain creation behavior.
+	if _, ok := host.(rewritePrototypeHost); ok {
+		config.EnableFilesystemEditing = true
+	}
 	return withBoundedFilesystemCreation(config, host)
 }
 
@@ -356,7 +361,7 @@ type createFileTool struct{}
 
 func (createFileTool) Definition() tools.Definition { return tools.CreateFileDefinition() }
 func (createFileTool) ValidateArguments(raw json.RawMessage) error {
-	_, err := tools.ParseCreateFile(raw)
+	_, err := tools.ParseApplyPatch(raw)
 	return err
 }
 func (createFileTool) Execute(_ context.Context, invocation tools.Invocation) tools.Result {

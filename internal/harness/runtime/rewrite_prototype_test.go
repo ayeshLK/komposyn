@@ -55,7 +55,7 @@ func TestRewritePrototypeApprovalBindsAndConsumesCompleteEdit(t *testing.T) {
 			r := syntheticAuthorityRuntime()
 			root := t.TempDir()
 			target := filepath.Join(root, "file")
-			r.rewritePrototypeEnabled = !test.disabled
+			r.filesystemEditingEnabled = !test.disabled
 			r.retainRewritePrototypeRead(privateReadCaptureRecord{
 				operation: string(tools.ReadFileID), rewriteRevision: "observed-revision",
 				target: target, root: root, destination: "provider",
@@ -90,17 +90,17 @@ func TestRewritePrototypeApprovalBindsAndConsumesCompleteEdit(t *testing.T) {
 				err = release(func() error { calls++; return nil })
 				return tools.Result{Outcome: tools.OutcomeSucceeded}, err
 			}}
-			base := "before\n"
+			oldText := "before\n"
 			if test.wrongContext {
-				base = "wrong\n"
+				oldText = "wrong\n"
 			}
 			ctx := context.Background()
-			result, err := r.runRewritePrototype(ctx, "conversation", "turn", "save", "read-call", "provider", base, "after\n")
+			result, err := r.runApprovedFileEdit(ctx, "conversation", "turn", "save", "read-call", "provider", oldText, "after\n")
 			if calls != test.wantCalls || calls == 1 && (err != nil || result.Outcome != tools.OutcomeSucceeded) {
 				t.Fatalf("released %d times, result=%+v, err=%v", calls, result, err)
 			}
 			if calls == 1 {
-				if _, err := r.runRewritePrototype(ctx, "conversation", "turn", "save-again", "read-call", "provider", base, "after\n"); !errors.Is(err, errReadAuthorityInvalid) {
+				if _, err := r.runApprovedFileEdit(ctx, "conversation", "turn", "save-again", "read-call", "provider", "before\n", "after\n"); !errors.Is(err, errReadAuthorityInvalid) {
 					t.Fatalf("prior read receipt should be spent: %v", err)
 				}
 			}
@@ -108,11 +108,34 @@ func TestRewritePrototypeApprovalBindsAndConsumesCompleteEdit(t *testing.T) {
 	}
 }
 
+func TestApprovedFileEditRequiresUniqueExactContextBeforeApproval(t *testing.T) {
+	for _, base := range []string{"before\n before\n", "elsewhere\n"} {
+		r := syntheticAuthorityRuntime()
+		r.filesystemEditingEnabled = true
+		r.retainRewritePrototypeRead(privateReadCaptureRecord{
+			operation: string(tools.ReadFileID), rewriteRevision: "revision",
+			target: filepath.Join(t.TempDir(), "file"), root: t.TempDir(), destination: "provider",
+			conversationID: "conversation", callID: "read-call", identity: "1:2:32768",
+			admission: "admission", serviceID: "service", expires: time.Now().Add(time.Minute), bytes: []byte(base),
+		})
+		approvals := 0
+		r.approval = ToolApprovalFunc(func(context.Context, permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+			approvals++
+			return permissions.ApprovalOnce, "", nil
+		})
+		result, err := r.runApprovedFileEdit(context.Background(), "conversation", "turn", "edit", "read-call", "provider", "before\n", "after\n")
+		if err == nil || result.Outcome != tools.OutcomeNotExecuted || approvals != 0 {
+			t.Fatalf("base %q reached approval or write: result=%+v approvals=%d err=%v", base, result, approvals, err)
+		}
+		r.invalidateReadAuthority()
+	}
+}
+
 func TestRewritePrototypeChatCancelAfterRelease(t *testing.T) {
 	for _, outcome := range []tools.Outcome{tools.OutcomePartial, tools.OutcomeUnknown} {
 		t.Run(string(outcome), func(t *testing.T) {
 			r := syntheticAuthorityRuntime()
-			r.rewritePrototypeEnabled = true
+			r.filesystemEditingEnabled = true
 			root := t.TempDir()
 			r.retainRewritePrototypeRead(privateReadCaptureRecord{
 				operation: string(tools.ReadFileID), rewriteRevision: "revision",
@@ -125,21 +148,10 @@ func TestRewritePrototypeChatCancelAfterRelease(t *testing.T) {
 			r.approval = ToolApprovalFunc(func(context.Context, permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
 				return permissions.ApprovalOnce, "", nil
 			})
-			chat := &Chat{toolRuntime: r, conversationID: "conversation"}
-			req := RewritePrototypeRequest{ReadCallID: "read-call", Destination: "provider", Base: "before", Content: "after"}
-			var done chan struct{}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
 			releases := 0
 			r.readAdmission = rewriteApprovalTestHost{execute: func(ctx context.Context, approved *ApprovedRewritePrototype) (tools.Result, error) {
-				chat.mu.Lock()
-				active := chat.active
-				done = chat.activeDone
-				chat.mu.Unlock()
-				if !active || done == nil {
-					t.Fatal("rewrite did not reserve the active chat operation")
-				}
-				if _, err := chat.RunRewritePrototype(ctx, req); !errors.Is(err, ErrRequestActive) {
-					t.Fatalf("concurrent rewrite was not refused: %v", err)
-				}
 				_, release, err := approved.Claim()
 				if err != nil {
 					t.Fatal(err)
@@ -147,27 +159,17 @@ func TestRewritePrototypeChatCancelAfterRelease(t *testing.T) {
 				if err := release(func() error { releases++; return nil }); err != nil {
 					t.Fatal(err)
 				}
-				chat.Cancel()
+				cancel()
 				if !errors.Is(ctx.Err(), context.Canceled) {
 					t.Fatal("chat cancellation did not reach the released rewrite")
 				}
-				select {
-				case <-done:
-					t.Fatal("chat operation finished before the host returned")
-				default:
-				}
 				return tools.Result{Outcome: outcome, Content: []tools.Content{{Kind: tools.ContentText, Text: "stale detail"}}}, ctx.Err()
 			}}
-			result, err := chat.RunRewritePrototype(context.Background(), req)
+			result, err := r.runApprovedFileEdit(ctx, "conversation", "turn", "edit", "read-call", "provider", "before", "after")
 			if !errors.Is(err, context.Canceled) || result.Outcome != outcome || len(result.Content) != 0 {
 				t.Fatalf("canceled result = %+v, %v", result, err)
 			}
-			select {
-			case <-done:
-			default:
-				t.Fatal("chat completion was not signaled after the host returned")
-			}
-			if _, err := chat.RunRewritePrototype(context.Background(), req); !errors.Is(err, errReadAuthorityInvalid) || releases != 1 {
+			if _, err := r.runApprovedFileEdit(context.Background(), "conversation", "turn", "edit-again", "read-call", "provider", "before", "after"); !errors.Is(err, errReadAuthorityInvalid) || releases != 1 {
 				t.Fatalf("canceled rewrite replayed: releases=%d, err=%v", releases, err)
 			}
 		})

@@ -31,47 +31,6 @@ import (
 
 const rewritePrototypeTool tools.ID = "rewrite_file_prototype"
 
-// RewritePrototypeRequest supplies exact whole-file context and the desired
-// result for a prior approved read in the current conversation.
-type RewritePrototypeRequest struct {
-	ReadCallID, Destination string
-	Base, Content           string
-}
-
-// RunRewritePrototype is a local opt-in for the isolated prototype. It uses
-// the normal approval interaction and has no provider tool definition.
-func (c *Chat) RunRewritePrototype(parent context.Context, request RewritePrototypeRequest) (tools.Result, error) {
-	refused := tools.Result{Outcome: tools.OutcomeNotExecuted}
-	if parent == nil {
-		return refused, errReadAuthorityInvalid
-	}
-	attempt, err := newReadAuthorityID()
-	if err != nil {
-		return refused, err
-	}
-
-	c.mu.Lock()
-	r, conversation := c.toolRuntime, c.conversationID
-	if c.closed || r == nil || !r.rewritePrototypeEnabled {
-		c.mu.Unlock()
-		return refused, errReadAuthorityInvalid
-	}
-	if c.active || c.credentialBusy {
-		c.mu.Unlock()
-		return refused, ErrRequestActive
-	}
-	profile := ""
-	if c.selected != nil {
-		profile = c.selected.ProfileID
-	}
-	ctx, cancel := context.WithCancel(parent)
-	_, _, finish := c.reserveChatOperationLocked(cancel, profile)
-	c.mu.Unlock()
-	defer finish()
-
-	return r.runRewritePrototype(ctx, conversation, attempt, attempt, request.ReadCallID, request.Destination, request.Base, request.Content)
-}
-
 type rewritePrototypeHost interface {
 	ExecuteApprovedRewritePrototype(context.Context, *ApprovedRewritePrototype) (tools.Result, error)
 }
@@ -102,7 +61,7 @@ func (a *ApprovedRewritePrototype) Claim() (RewritePrototypeInput, func(func() e
 }
 
 func (r *toolRuntime) retainRewritePrototypeRead(capture privateReadCaptureRecord) {
-	if !r.rewritePrototypeEnabled || capture.operation != string(tools.ReadFileID) || capture.rewriteRevision == "" {
+	if !r.filesystemEditingEnabled || capture.operation != string(tools.ReadFileID) || capture.rewriteRevision == "" {
 		return
 	}
 	r.clearRewritePrototypeRead()
@@ -125,9 +84,32 @@ func (r *toolRuntime) clearRewritePrototypeRead() {
 	r.rewritePrototypeRead = privateReadCaptureRecord{}
 }
 
-// runRewritePrototype uses whole-file exact context for this first slice.
-// The caller supplies the prior read call, the exact base, and a full result.
-// Production composition never enables this entry point.
+// runApprovedFileEdit derives the base and target exclusively from the
+// approved read receipt. The provider supplies one exact context and its
+// replacement, never a pathname or revision claim.
+func (r *toolRuntime) runApprovedFileEdit(ctx context.Context, conversation, turn, call, readCall, destination, oldText, newText string) (tools.Result, error) {
+	r.readAuthorityMu.Lock()
+	receipt := r.rewritePrototypeRead
+	if receipt.conversationID != conversation || receipt.callID != readCall || receipt.destination != destination ||
+		!time.Now().Before(receipt.expires) || receipt.rewriteRevision == "" {
+		r.readAuthorityMu.Unlock()
+		return tools.Result{Outcome: tools.OutcomeNotExecuted, ErrorCode: "edit_read_required"}, errReadAuthorityInvalid
+	}
+	base := string(receipt.bytes)
+	r.readAuthorityMu.Unlock()
+	if oldText == "" || strings.Count(base, oldText) != 1 {
+		return tools.Result{Outcome: tools.OutcomeNotExecuted, ErrorCode: "edit_context_ambiguous"}, errors.New("edit context must occur exactly once in the approved read")
+	}
+	content := strings.Replace(base, oldText, newText, 1)
+	if !rewritePrototypeText(base, content) {
+		return tools.Result{Outcome: tools.OutcomeNotExecuted, ErrorCode: "edit_text_unsupported"}, errors.New("edit result exceeds the supported text or line-ending profile")
+	}
+	return r.runRewritePrototype(ctx, conversation, turn, call, readCall, destination, base, content)
+}
+
+// runRewritePrototype consumes a validated prior-read receipt, presents one
+// complete diff approval, and delegates the in-place effect to the trusted
+// host worker.
 func (r *toolRuntime) runRewritePrototype(ctx context.Context, conversation, turn, call, readCall, destination, base, content string) (tools.Result, error) {
 	refused := tools.Result{Outcome: tools.OutcomeNotExecuted, ErrorCode: "rewrite_not_executed"}
 	if r == nil || ctx == nil || r.approval == nil || conversation == "" || turn == "" || call == "" || readCall == "" || destination == "" {
@@ -145,7 +127,7 @@ func (r *toolRuntime) runRewritePrototype(ctx context.Context, conversation, tur
 	receipt := r.rewritePrototypeRead
 	epoch := r.readAuthorityEpoch
 	currentRevision, _ := r.grants.Snapshot(conversation)
-	if !r.rewritePrototypeEnabled || receipt.conversationID != conversation || receipt.callID != readCall || receipt.destination != destination ||
+	if !r.filesystemEditingEnabled || receipt.conversationID != conversation || receipt.callID != readCall || receipt.destination != destination ||
 		receipt.target == "" || receipt.identity == "" || !time.Now().Before(receipt.expires) ||
 		r.readGrantRevision != currentRevision || string(receipt.bytes) != base {
 		r.readAuthorityMu.Unlock()

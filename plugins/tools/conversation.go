@@ -51,6 +51,8 @@ const (
 	MaxCreateFileContentBytes     = 64 << 10
 	MaxCreateFileInputBytes       = 72 << 10
 	MaxCreateFilePathBytes        = 2048
+	MaxEditTextBytes              = 64 << 10
+	MaxApplyPatchInputBytes       = 140 << 10
 )
 
 const ReadFileID ID = "read_file"
@@ -65,18 +67,70 @@ type CreateFileInput struct {
 	Content string `json:"content"`
 }
 
+// EditFileInput names a previously approved read and one exact replacement.
+// The target and original bytes are resolved from the host-owned read receipt.
+type EditFileInput struct {
+	ReadCallID string `json:"read_call_id"`
+	OldText    string `json:"old_text"`
+	NewText    string `json:"new_text"`
+}
+
+type ApplyPatchInput struct {
+	Create *CreateFileInput
+	Edit   *EditFileInput
+}
+
 var createFileSchema = json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":2048},"content":{"type":"string","maxLength":65536}},"required":["path","content"],"additionalProperties":false}`)
 
-// CreateFileDefinition describes the fixed-purpose, creation-only subset of
-// apply_patch. Trusted runtime composition registers it only for eligible host
-// and startup-scope profiles.
+var editFileSchema = json.RawMessage(`{"type":"object","properties":{"read_call_id":{"type":"string","minLength":1,"maxLength":256},"old_text":{"type":"string","minLength":1,"maxLength":65536},"new_text":{"type":"string","maxLength":65536}},"required":["read_call_id","old_text","new_text"],"additionalProperties":false}`)
+
+// CreateFileDefinition describes the strict creation-or-edit variants of
+// apply_patch. Trusted runtime composition registers it only for eligible
+// host and startup-scope profiles.
 func CreateFileDefinition() Definition {
 	return Definition{
 		ID:          CreateFileID,
-		Description: "Create exactly one new UTF-8 regular text file of at most 64 KiB beneath the trusted fixed startup directory using an existing parent; empty content is allowed. The complete file is shown for explicit once approval. Existing destinations are refused; editing, overwrite, append, merge, rename, deletion, and directory creation are unavailable.",
-		InputSchema: append(json.RawMessage(nil), createFileSchema...),
-		MaxInput:    MaxCreateFileInputBytes,
+		Description: "Create one UTF-8 text file beneath the fixed startup directory using an existing parent, or replace one exact nonempty text occurrence in a file approved with read_file earlier in this conversation. Creation uses {path,content}; editing uses {read_call_id,old_text,new_text}, with no target path. Editing shows the complete diff and needs explicit once approval. Existing creation targets are refused; edits are in-place, limited to one eligible file with original/result at most 64 KiB, and conflicts require a fresh approved read.",
+		InputSchema: json.RawMessage(`{"type":"object","anyOf":[` + string(createFileSchema) + `,` + string(editFileSchema) + `]}`),
+		MaxInput:    MaxApplyPatchInputBytes,
 	}
+}
+
+// ParseApplyPatch distinguishes the original creation request from a bounded
+// edit request and rejects mixed or ambiguous inputs before approval.
+func ParseApplyPatch(raw []byte) (ApplyPatchInput, error) {
+	var fields map[string]json.RawMessage
+	if !utf8.Valid(raw) || len(raw) > MaxApplyPatchInputBytes || json.Unmarshal(raw, &fields) != nil || fields == nil {
+		return ApplyPatchInput{}, errors.New("apply_patch request is invalid or oversized")
+	}
+	_, hasPath := fields["path"]
+	_, hasContent := fields["content"]
+	_, hasRead := fields["read_call_id"]
+	_, hasOld := fields["old_text"]
+	_, hasNew := fields["new_text"]
+	if hasPath || hasContent {
+		if hasRead || hasOld || hasNew {
+			return ApplyPatchInput{}, errors.New("apply_patch cannot mix creation and edit fields")
+		}
+		create, err := ParseCreateFile(raw)
+		if err != nil {
+			return ApplyPatchInput{}, err
+		}
+		return ApplyPatchInput{Create: &create}, nil
+	}
+	if !hasRead || !hasOld || !hasNew || len(fields) != 3 {
+		return ApplyPatchInput{}, errors.New("edit requires read_call_id, old_text, and new_text only")
+	}
+	var edit EditFileInput
+	if err := decodeStrictObject(raw, MaxApplyPatchInputBytes, &edit); err != nil {
+		return ApplyPatchInput{}, err
+	}
+	if edit.ReadCallID == "" || len(edit.ReadCallID) > 256 || strings.TrimSpace(edit.ReadCallID) != edit.ReadCallID ||
+		len(edit.OldText) == 0 || len(edit.OldText) > MaxEditTextBytes || len(edit.NewText) > MaxEditTextBytes ||
+		!utf8.ValidString(edit.OldText) || !utf8.ValidString(edit.NewText) || strings.ContainsAny(edit.OldText+edit.NewText, "\x00") {
+		return ApplyPatchInput{}, errors.New("edit text or read reference is outside its supported bound")
+	}
+	return ApplyPatchInput{Edit: &edit}, nil
 }
 
 // ParseCreateFile strictly validates one relative target and complete frozen
