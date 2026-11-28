@@ -301,7 +301,7 @@ func TestListFilesDefinitionLimitsDisclosureToOneDirectory(t *testing.T) {
 
 func TestCreateFileDefinitionAndStrictArguments(t *testing.T) {
 	definition := CreateFileDefinition()
-	if definition.ID != CreateFileID || definition.MaxInput != MaxCreateFileInputBytes || json.Unmarshal(definition.InputSchema, new(map[string]any)) != nil {
+	if definition.ID != CreateFileID || definition.MaxInput != MaxApplyPatchInputBytes || json.Unmarshal(definition.InputSchema, new(map[string]any)) != nil {
 		t.Fatalf("invalid creation definition: %+v", definition)
 	}
 	valid := []byte(`{"path":"nested/new.txt","content":"hello\n"}`)
@@ -346,6 +346,31 @@ func TestCreateFileDefinitionAndStrictArguments(t *testing.T) {
 	}
 	if _, err := ParseCreateFile(tooLarge); err == nil {
 		t.Fatal("oversized content unexpectedly accepted")
+	}
+	editRaw := []byte(`{"read_call_id":"read-1","old_text":"before","new_text":"after"}`)
+	parsed, err := ParseApplyPatch(editRaw)
+	if err != nil || parsed.Create != nil || parsed.Edit == nil || parsed.Edit.ReadCallID != "read-1" || parsed.Edit.OldText != "before" || parsed.Edit.NewText != "after" {
+		t.Fatalf("ParseApplyPatch(edit)=(%+v,%v)", parsed, err)
+	}
+	emptyReplacement, err := ParseApplyPatch([]byte(`{"read_call_id":"read-1","old_text":"before","new_text":""}`))
+	if err != nil || emptyReplacement.Edit == nil || emptyReplacement.Edit.NewText != "" {
+		t.Fatalf("explicit empty edit replacement was rejected: %+v, %v", emptyReplacement, err)
+	}
+	created, err := ParseApplyPatch(valid)
+	if err != nil || created.Create == nil || created.Edit != nil || created.Create.Path != "nested/new.txt" {
+		t.Fatalf("ParseApplyPatch(creation)=(%+v,%v)", created, err)
+	}
+	for _, raw := range []string{
+		`{"path":"f","content":"x","read_call_id":"r","old_text":"x","new_text":"y"}`,
+		`{"read_call_id":"r","old_text":"x"}`,
+		`{"read_call_id":"r","old_text":"x","new_text":"y","path":"f"}`,
+		`{"read_call_id":"r","old_text":"","new_text":"y"}`,
+		`{"read_call_id":"r","old_text":"x","new_text":"y","extra":true}`,
+		`{"read_call_id":"r","old_text":"x","new_text":null}`,
+	} {
+		if _, err := ParseApplyPatch([]byte(raw)); err == nil {
+			t.Errorf("ParseApplyPatch(%s) unexpectedly succeeded", raw)
+		}
 	}
 }
 

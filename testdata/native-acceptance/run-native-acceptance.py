@@ -28,7 +28,7 @@ DEFAULT_EXPECTED = ['TestNativeActorModeDispatch', 'TestNativeShippedGenericRead
             'TestNativeServiceScopeAndTargetRefusalsPreserveFixtures', 'TestNativeServiceMountBoundaryRefusal',
             'TestNativeServiceStartupRootMovementAfterPublicationRelease',
             'TestNativeServiceRootChangeWhileHeld','TestNativeServiceCancellationWhileHeld',
-            'TestNativeServiceShutdownRetryWhileHeld', 'TestNativeRewritePrototypeComposedReadAndApprovedRewrite']
+            'TestNativeServiceShutdownRetryWhileHeld', 'TestNativeRewriteProviderDispatchApprovedEdit']
 EXPECTED = list(DEFAULT_EXPECTED)
 
 def digest(path):
@@ -119,7 +119,7 @@ def main():
         'expected_cases':EXPECTED,
         'python_version':sys.version.split()[0],
         'run_time_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
-        'scope':'PR #243 service fixtures bounded #321 creation worker, #322 metadata-only probe, and #322 test-only native rewrite acceptance; no production rewrite tool registration/provider network',
+        'scope':'PR #243 service fixtures bounded #321 creation worker, #322 metadata-only probe, and #322 native rewrite acceptance through normal profile-gated apply_patch dispatch; scripted provider, no external provider network',
         'selected_case':args.case,
         'scratch_directory_configured':True,
         'scratch_filesystem':scratch_filesystem,
@@ -219,7 +219,7 @@ def main():
                 'expected_cases':EXPECTED,'case_inventory_exact':inventory_exact,
                 'limitations':['Test-only fixture authorizer rebinding; generic reads remain blocked in shipped service.',
                     'No external provider request; private coordinator publication only.',
-                    'Native fixed-worker cases include profile-gated apply_patch schema registration and one opt-in test-only rewrite path, but do not establish production rewrite registration, live provider/UI behavior, sealed-copy modes, arbitrary descendants, unknown data policy, or all platform guarantees.',
+                    'The rewrite case uses the normal profile-gated apply_patch registration, provider tool dispatch, approval seam, and native worker with a scripted provider. It does not establish live provider-network or interactive terminal UI behavior, sealed-copy modes, arbitrary descendants, unknown data policy, or all platform guarantees.',
                     'Existing unit tests are not counted as native worker enforcement evidence.']})
             records_valid=inventory_exact and all(r.get('cleanup_confirmed') is True and r.get('status') in ('measured_pass','unavailable') for r in rows)
             if unit_ok and run_ok and records_valid and all(r['status']=='measured_pass' for r in rows):

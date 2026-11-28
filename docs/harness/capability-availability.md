@@ -8,16 +8,15 @@ host authorization, approval, and enforcement composition. No capability
 selection changes the provider, profile, authentication method, or billing
 route.
 
-The `apply_patch` rows describe the creation capability delivered to the
-experimental CLI source by merged PR #359 (`32ae327bd44e4581fbf65933f7f5b02afb9ad67c`).
-A build from this source can register creation only on the supported Linux
-amd64/local ext4/trusted Bubblewrap `ro-bind-fd` profile; this does not mean
-every distributed binary contains the change. A release must include the
-merge. Creation does not enable editing or other mutations.
-
-Editing remains unavailable. Its accepted design boundary is recorded in
-[ADR-0010](../adr/0010-propose-approved-entry-replacement-for-file-editing.md);
-it does not establish a mechanism, profile or model-facing capability.
+The `apply_patch` creation behavior was delivered by merged PR #359
+(`32ae327bd44e4581fbf65933f7f5b02afb9ad67c`). The candidate in-place edit
+flow is being reviewed separately. It retains the creation request shape and
+adds `{read_call_id,old_text,new_text}`; it is not in `master` or a release.
+The edit remains limited to the Linux amd64/local ext4/trusted Bubblewrap
+descriptor-bind profile. The native edit case and maintainer enablement review
+remain pending. See [ADR-0010](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
+for the accepted historical replacement direction and the bounded in-place
+implementation candidate.
 
 The parity policy is that KompoSyn capabilities are offered across provider
 and supported subscription or authentication methods unless a provider imposes
@@ -59,6 +58,7 @@ filesystem access.
 | `list_files` | Conditional: supported client-tool route plus trusted Linux backend and complete host enforcement | Conditional: catalog-listed OAuth model plus trusted Linux backend and complete host enforcement; live listing is not verified | Conditional: supported client-tool route plus trusted Linux backend and complete host enforcement | Unimplemented route |
 | `search_files` | Conditional: trusted Linux amd64 Bubblewrap descriptor-bind profile, complete owner coverage, ext4 selected directory, and explicit once approval | Conditional under the same host and ext4 requirements for catalog-listed OAuth models; no live search-provider journey is claimed | Conditional under the same host and ext4 requirements; no live search-provider journey is claimed | Unimplemented route |
 | `apply_patch` creation | Available in merged source on supported Linux amd64/ext4/descriptor-bind profile when a supported client-tool route, live owner coverage, and explicit once approval are present; no live provider journey is claimed | Available in merged source under the same host checks for catalog-listed OAuth models; no live creation-provider journey is claimed | Available in merged source under the same host checks and route requirements; no live creation-provider journey is claimed | Unimplemented route |
+| `apply_patch` edit | Candidate implementation only; pending native evidence and maintainer review before merge | Candidate implementation only for catalog-listed OAuth models; pending native evidence and maintainer review before merge | Candidate implementation only; pending native evidence and maintainer review before merge | Unimplemented route |
 
 `list_files` is registered only when the Linux host has inspected the trusted
 Bubblewrap backend and composed the fixed worker. The runtime additionally

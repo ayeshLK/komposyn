@@ -21,6 +21,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -114,16 +115,17 @@ func TestRewritePrototypeComposedReadAndApprovalRefuseRenamedTarget(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	fixture := &creationBarrierCaptureProvider{path: target, callID: "approved-read", want: base, barrierRetired: true}
+	fixture := &creationBarrierCaptureProvider{
+		path: target, callID: "approved-read", want: base, barrierRetired: true,
+		editCallID: "approved-edit", edit: &tools.EditFileInput{ReadCallID: "approved-read", OldText: "original", NewText: "new"}, editOutcome: tools.OutcomeNotExecuted,
+	}
 	providers, err := model.NewRegistry(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var destination string
 	approvals := 0
-	config := runtime.BundledConversationToolRuntimeConfigWithFilesystemRead(runtime.ToolApprovalFunc(func(_ context.Context, pending permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+	config := runtime.BundledConversationToolRuntimeConfigWithFilesystemCreation(runtime.ToolApprovalFunc(func(_ context.Context, pending permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
 		approvals++
-		destination = pending.Request.Destination
 		if approvals == 2 {
 			if err := os.Rename(target, target+".moved"); err != nil {
 				t.Fatal(err)
@@ -133,7 +135,6 @@ func TestRewritePrototypeComposedReadAndApprovalRefuseRenamedTarget(t *testing.T
 	}), runtime.ToolClarificationFunc(func(context.Context, runtime.ClarificationRequest) (runtime.ClarificationResponse, error) {
 		return runtime.ClarificationResponse{}, errors.New("unexpected clarification")
 	}), service)
-	config.EnableRewritePrototype = true
 	chat := runtime.NewChatWithToolRuntime(providers, auth.Store{Path: filepath.Join(t.TempDir(), "auth.json")}, nil, config)
 	t.Cleanup(chat.Close)
 	if err := chat.AddProfile(ctx, "profile", string(provider.OpenAI), "Fixture", "synthetic credential", nil); err != nil {
@@ -153,10 +154,11 @@ func TestRewritePrototypeComposedReadAndApprovalRefuseRenamedTarget(t *testing.T
 	if err != nil || turn.Outcome != provider.OutcomeCompleted || len(turn.ToolActivities) != 1 || turn.ToolActivities[0].Outcome != tools.OutcomeSucceeded {
 		t.Fatalf("approved read failed: %+v, %v", turn, err)
 	}
-	result, err := chat.RunRewritePrototype(ctx, runtime.RewritePrototypeRequest{
-		ReadCallID: fixture.callID, Destination: destination, Base: base, Content: "new",
-	})
-	if approvals != 2 || !errors.Is(err, errRewriteTargetMissing) || result.Outcome != tools.OutcomeNotExecuted || result.ErrorCode != "rewrite_target_missing" {
+	if approvals != 1 {
+		t.Fatalf("read flow unexpectedly requested edit approval: %d", approvals)
+	}
+	result, err := chat.Send(ctx, "edit approved file", nil)
+	if approvals != 2 || err != nil || result.Outcome != provider.OutcomeCompleted || len(result.ToolActivities) != 1 || result.ToolActivities[0].Outcome != tools.OutcomeNotExecuted || !strings.Contains(result.ToolActivities[0].Message, "Edit conflict") {
 		t.Fatalf("rename after review: approvals=%d, result=%+v, err=%v", approvals, result, err)
 	}
 	if got, err := os.ReadFile(target + ".moved"); err != nil || string(got) != base {

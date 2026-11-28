@@ -66,6 +66,7 @@ type Snapshot struct {
 	RequestInputAvailability       CapabilityAvailability
 	FilesystemReadAvailability     FilesystemReadAvailability
 	FilesystemCreationAvailability FilesystemCreationAvailability
+	FilesystemEditAvailability     CapabilityAvailability
 	WorkingDirectory               string
 }
 type CapabilityAvailability struct {
@@ -475,13 +476,25 @@ func (c *Chat) Snapshot() Snapshot {
 	active := c.active
 	activeRequestID := c.activeRequestID
 	c.mu.Unlock()
+	creationAvailability := filesystemCreationAvailability(selected, providers, toolRuntime, rootHost)
 	return Snapshot{Selected: selected, Turns: turns, Usage: usage, Active: active, ActiveRequestID: activeRequestID, ToolActivities: activities, Plan: plan,
 		FilesystemRoot:                 filesystemRootStatus(rootPath, rootGeneration, rootAck, rootHost),
 		UpdatePlanAvailability:         conversationToolAvailability(selected, providers, toolRuntime, tools.UpdatePlanID),
 		RequestInputAvailability:       conversationToolAvailability(selected, providers, toolRuntime, tools.RequestUserInputID),
 		FilesystemReadAvailability:     filesystemReadAvailability(selected, providers, toolRuntime, workingDirectory, rootGeneration, rootAck, rootHost),
-		FilesystemCreationAvailability: filesystemCreationAvailability(selected, providers, toolRuntime, rootHost),
+		FilesystemCreationAvailability: creationAvailability,
+		FilesystemEditAvailability:     filesystemEditAvailability(creationAvailability, toolRuntime),
 		WorkingDirectory:               workingDirectory}
+}
+
+func filesystemEditAvailability(creation FilesystemCreationAvailability, runtime *toolRuntime) CapabilityAvailability {
+	if !creation.Available {
+		return CapabilityAvailability{State: creation.State, Reason: creation.Reason}
+	}
+	if runtime == nil || !runtime.filesystemEditingEnabled {
+		return CapabilityAvailability{State: "not_registered", Reason: "File editing is not registered by this host composition."}
+	}
+	return CapabilityAvailability{Available: true, State: "available", Reason: "One existing file can be edited after its complete contents are approved with read_file; each exact diff and target requires explicit once approval."}
 }
 
 func filesystemCreationAvailability(selected *model.Model, providers *model.Registry, runtime *toolRuntime, rootHost FilesystemRootHost) FilesystemCreationAvailability {

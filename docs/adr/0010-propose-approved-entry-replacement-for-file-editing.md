@@ -4,16 +4,17 @@ status: accepted
 
 # Use approved directory-entry replacement for bounded file editing
 
-The accepted editing direction keeps a host-owned receipt from a prior
-approved read in the same conversation, exact patch-context matching, a
+The accepted historical editing direction keeps a host-owned receipt from a
+prior approved read in the same conversation, exact patch-context matching, a
 complete diff and target in explicit once approval, and fresh read/proposal/
-approval after any detected conflict. For the effect, it selects preparing the
+approval after any detected conflict. That direction selected preparing the
 complete new contents separately and replacing the approved directory entry.
-This intentionally changes file-object identity and accepts an external race
-after the last observation; it does not promise atomic revision-at-effect or
-hostile same-user isolation. This ADR records the selected design for review,
-not a concrete replacement primitive, supported profile, implementation or
-model-facing capability. Editing remains unavailable.
+The implementation candidate described below instead uses the bounded
+in-place worker investigation. It is limited to the experimental chat and the
+measured Linux amd64/local-ext4/trusted-Bubblewrap profile; native acceptance
+and maintainer review remain required before merge. This ADR preserves the
+replacement findings as historical design work and does not claim support on
+other profiles.
 
 ## Status and scope
 
@@ -54,11 +55,38 @@ host does not by itself prevent a rewrite. Files with integrity or capability
 attributes remain outside the prototype scope. The OS manages timestamps and
 integrity policy during the write.
 
-This scoped investigation does not approve the mechanism, establish its
-metadata or worker-authority guarantees, register a model-facing capability,
-enable editing in normal composition, or constitute release approval. The
-operation remains unavailable unless a separate review accepts its evidence
-and explicitly decides enablement. Unsupported or unverified cases refuse.
+### Provider-facing implementation candidate
+
+The `apply_patch` tool preserves creation input
+`{"path":"relative/file","content":"..."}` and its existing-destination
+collision behavior. Its edit alternative is
+`{"read_call_id":"...","old_text":"...","new_text":"..."}`. No path,
+base contents, digest, inode, or revision supplied by the provider is treated
+as authority. The host resolves all of those from the complete approved
+`read_file` receipt retained for the same conversation and provider
+destination. `old_text` must occur exactly once in the receipt; mixed,
+ambiguous, malformed, unsupported, and oversized inputs refuse before
+approval.
+
+The runtime freezes the resulting bytes and asks for one explicit once
+approval showing the exact target and complete diff. It consumes the read
+receipt for that proposal. Immediately before worker release, the host checks
+that the approved name still identifies the retained file and that its base
+is current. Missing, renamed, replaced, or changed targets conflict without
+writing; the user must approve a fresh read and proposal. The worker rewrites
+the retained file from offset zero and truncates to the approved length. The
+OS manages timestamps and integrity policy. A detected post-release path
+change is reported separately from the write outcome. Interruption can leave
+partial or unknown contents visible; the runtime joins the worker and never
+replays or rolls back an edit.
+
+The candidate is registered only when the existing startup-scope creation
+profile and rewrite worker are both available: Linux amd64, local ext4, and a
+trusted Bubblewrap descriptor-bind backend, with the existing file eligibility
+and owner/protected-resource checks. `/cd` does not widen the startup
+directory. Other profiles refuse. The source candidate is not yet merged or
+released. Its focused provider/runtime checks and the one native rewrite case
+must be reviewed by maintainers before merge and enablement.
 
 ## Decision
 

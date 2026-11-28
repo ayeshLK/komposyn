@@ -43,13 +43,14 @@ pre-handoff checkpoint makes final revalidation refuse and join the worker
 before it receives the file descriptor. The direct probe also checks the
 real ioctl error on an `O_PATH` descriptor. The report keeps injected errors
 separate from filesystem observations. Hidden attributes, EA-inode storage,
-security labels and independent actors are outside this overlay case. Editing
-and publication of replacements remain unavailable outside the following
-single, opt-in test-only acceptance case.
+security labels and independent actors are outside this overlay case. The
+following single native case exercises the candidate in-place edit through
+normal provider tool dispatch.
 
-`TestNativeRewritePrototypeComposedReadAndApprovedRewrite` reads through Chat
-and Service with a scripted provider, approves the complete replacement diff
-once, and exercises the trusted native rewrite worker. The fixture checks its
+`TestNativeRewriteProviderDispatchApprovedEdit` reads through Chat and Service
+with a scripted provider, submits an `apply_patch` edit through the
+profile-gated registration, approves the complete diff once, and exercises the
+trusted native rewrite worker. The fixture checks its
 exact new bytes and length, same device/inode, mode, ownership and user xattr.
 It records one write attempt and joined workers. Run on the host's regular
 kernel, including with IMA and EVM active. The manifest records the LSM profile
@@ -74,7 +75,7 @@ scripts/native-acceptance/run-native-acceptance.sh \
   --revision "$(git rev-parse HEAD)" \
   --bwrap /usr/bin/bwrap \
   --scratch-dir /path/to/writable/ext4/scratch \
-  --case TestNativeRewritePrototypeComposedReadAndApprovedRewrite
+  --case TestNativeRewriteProviderDispatchApprovedEdit
 ```
 
 Without `--case`, the runner retains its full expected-case inventory and

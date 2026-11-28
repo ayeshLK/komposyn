@@ -110,17 +110,16 @@ func (f ToolApprovalFunc) Review(ctx context.Context, pending permissions.Pendin
 }
 
 type ToolRuntimeConfig struct {
-	// EnableRewritePrototype enables an explicit local experiment entry point.
-	// It does not register a model-facing tool.
-	EnableRewritePrototype bool
-	Registry               *tools.Registry
-	Authorizer             ToolAuthorizer
-	Enforcer               ToolEnforcer
-	Preparer               ToolPreparer
-	ReadAdmission          FilesystemReadAdmissionHost
-	RootHost               FilesystemRootHost
-	Approval               ToolApprovalInteraction
-	Clarification          ToolClarificationInteraction
+	// EnableFilesystemEditing is set only by trusted measured-host composition.
+	EnableFilesystemEditing bool
+	Registry                *tools.Registry
+	Authorizer              ToolAuthorizer
+	Enforcer                ToolEnforcer
+	Preparer                ToolPreparer
+	ReadAdmission           FilesystemReadAdmissionHost
+	RootHost                FilesystemRootHost
+	Approval                ToolApprovalInteraction
+	Clarification           ToolClarificationInteraction
 	// Grants is copied into runtime-owned state during composition; callers
 	// cannot keep a mutation handle to the live store.
 	Grants *permissions.MemoryStore
@@ -129,7 +128,7 @@ type ToolRuntimeConfig struct {
 }
 
 type toolRuntime struct {
-	rewritePrototypeEnabled  bool
+	filesystemEditingEnabled bool
 	rewritePrototypeRead     privateReadCaptureRecord
 	readAuthorityMu          sync.Mutex
 	readAuthorityEpoch       uint64
@@ -340,8 +339,8 @@ func newToolRuntime(config ToolRuntimeConfig) *toolRuntime {
 	}
 	evaluator := permissions.Evaluator{Rules: clonePermissionRules(config.Rules), Grants: config.Grants}
 	runtime := &toolRuntime{
-		rewritePrototypeEnabled: config.EnableRewritePrototype,
-		registry:                config.Registry, authorizer: config.Authorizer, enforcer: config.Enforcer, preparer: config.Preparer, readAdmission: config.ReadAdmission, rootHost: config.RootHost,
+		filesystemEditingEnabled: config.EnableFilesystemEditing,
+		registry:                 config.Registry, authorizer: config.Authorizer, enforcer: config.Enforcer, preparer: config.Preparer, readAdmission: config.ReadAdmission, rootHost: config.RootHost,
 		approval: config.Approval, clarification: config.Clarification, grants: config.Grants, plans: config.Plans, evaluator: evaluator,
 		coordinator: permissions.NewCoordinator(evaluator, config.Grants), readAuthorities: make(map[string]readAuthorityRecord), readInvocationClaims: make(map[string]struct{}), privateReadCaptures: make(map[string]privateReadCaptureRecord),
 		readContinuations: make(map[string]readContinuationRecord),
@@ -771,7 +770,7 @@ func (c *Chat) runToolLoop(ctx context.Context, generation uint64, selection mod
 				instructions += " Do not claim filesystem, shell, web, or other unavailable capabilities."
 			}
 			if _, hasCreation := definitionByID(requestTools, tools.CreateFileID); hasCreation {
-				instructions += " apply_patch can propose one new UTF-8 text file beneath the trusted fixed startup directory after explicit once approval of the exact target and complete content. The scope is fixed for this CLI run; /cd changes relative-path lookup only, and conversation reset does not recapture it. It cannot edit, overwrite, append, merge, rename, delete, or create directories. Existing destinations are refused. Starting in or navigating to a directory grants no access or write permission. Never provide or infer scope, identity, digest, or generation fields."
+				instructions += " apply_patch preserves creation requests as {path,content}: it can propose one new UTF-8 text file beneath the trusted fixed startup directory after explicit once approval of the exact target and complete content; existing destinations are refused. For editing, use {read_call_id,old_text,new_text} referencing a complete read_file result approved earlier in this conversation. The host derives the target and original bytes from that receipt; old_text must match exactly once. The approval shows the complete diff and exact target and is once-only. A conflict requires a fresh approved read and proposal. Edits are in-place and may have partial or unknown outcomes if interrupted; no automatic replay or rollback occurs. Both operations use the fixed startup scope; /cd changes relative-path lookup only, and conversation reset does not recapture scope. Starting in or navigating to a directory grants no access or write permission. Never provide or infer scope, identity, digest, or generation fields."
 			} else if _, hasRead := definitionByID(requestTools, tools.ReadFileID); hasRead {
 				instructions += " No filesystem write, rename, deletion, shell, or web capability is available."
 			}
@@ -978,7 +977,13 @@ func fmtRequestID(base string, request int) string {
 func (r *toolRuntime) executeOne(ctx context.Context, conversationID, turnID string, call provider.ToolCall, advertised []tools.Definition, maxBytes int, workingDirectory string, current func() bool, publish func(ToolActivity), destination string) (provider.ToolResult, ToolActivity, string, bool, *PrivateReadCapture) {
 	readCall := isFilesystemDisclosureTool(call.ToolID)
 	creationCall := call.ToolID == tools.CreateFileID
-	authorityBoundCall := readCall || creationCall
+	editCall := false
+	if creationCall {
+		if parsed, err := tools.ParseApplyPatch(call.Arguments); err == nil && parsed.Edit != nil {
+			editCall = true
+		}
+	}
+	authorityBoundCall := readCall || creationCall || editCall
 	listingCall := call.ToolID == tools.ListFilesID
 	searchCall := call.ToolID == tools.SearchFilesID
 	readEpoch := r.readAuthorityEpochSnapshot()
@@ -1001,6 +1006,46 @@ func (r *toolRuntime) executeOne(ctx context.Context, conversationID, turnID str
 	}
 	arguments := append(json.RawMessage(nil), call.Arguments...)
 	invocation := tools.Invocation{ConversationID: conversationID, TurnID: turnID, ProviderCallID: call.CallID, ToolID: call.ToolID, Arguments: arguments}
+	if editCall {
+		tool, ok := r.registry.Lookup(call.ToolID)
+		definition, found := definitionByID(advertised, call.ToolID)
+		parsed, parseErr := tools.ParseApplyPatch(arguments)
+		if !ok || !found || !sameDefinition(definition, tool.Definition()) || parseErr != nil || parsed.Edit == nil {
+			return notExecuted("edit request is invalid or unavailable")
+		}
+		if !r.filesystemEditingEnabled || r.readAdmission == nil {
+			return notExecuted("file editing is unavailable on this host")
+		}
+		update("awaiting approval")
+		result, err := r.runApprovedFileEdit(ctx, conversationID, turnID, call.CallID, parsed.Edit.ReadCallID, destination, parsed.Edit.OldText, parsed.Edit.NewText)
+		var redirected *filesystemReadRedirectError
+		if errors.As(err, &redirected) {
+			activity.Outcome = tools.OutcomeNotExecuted
+			activity.Message = "user redirected the turn; edit was not executed"
+			update("finished")
+			return fixedToolResult(call.CallID, tools.OutcomeNotExecuted, activity.Message, maxBytes), activity, redirected.instruction, false, nil
+		}
+		outcome := validateResultOutcome(result)
+		if err != nil && outcome == tools.OutcomeSucceeded {
+			outcome = tools.OutcomeUnknown
+		}
+		message := editOutcomeMessage(result, outcome)
+		contents := result.Content
+		if len(contents) == 0 && outcome != tools.OutcomeSucceeded {
+			contents = []tools.Content{{Kind: tools.ContentText, Text: message}}
+		}
+		content, truncated, envelopeErr := envelopeForToolResult(outcome, contents, result.Truncated, maxBytes)
+		if envelopeErr != nil {
+			outcome = tools.OutcomeUnknown
+			content, _, _ = envelopeForToolResult(outcome, nil, false, maxBytes)
+		}
+		activity.Outcome = outcome
+		activity.Truncated = truncated || result.Truncated
+		activity.Message = message
+		update("finished")
+		stopTurn := ctx.Err() != nil || outcome == tools.OutcomePartial || outcome == tools.OutcomeUnknown || outcome == tools.OutcomeCancelled
+		return provider.ToolResult{CallID: call.CallID, Content: content, IsError: outcome != tools.OutcomeSucceeded && outcome != tools.OutcomeDeclined}, activity, "", stopTurn, nil
+	}
 	if readCall {
 		tool, ok := r.registry.Lookup(call.ToolID)
 		definition, found := definitionByID(advertised, call.ToolID)
@@ -1277,6 +1322,27 @@ func (r *toolRuntime) executeOne(ctx context.Context, conversationID, turnID str
 	isError := outcome != tools.OutcomeSucceeded && outcome != tools.OutcomeDeclined
 	stopTurn := ctx.Err() != nil || outcome == tools.OutcomeCancelled || creationCall && outcome == tools.OutcomeUnknown
 	return provider.ToolResult{CallID: call.CallID, Content: content, IsError: isError}, activity, "", stopTurn, nil
+}
+
+func editOutcomeMessage(result tools.Result, outcome tools.Outcome) string {
+	switch result.ErrorCode {
+	case "edit_context_ambiguous":
+		return "Edit was not executed: the selected text does not occur exactly once in the approved read."
+	case "edit_denied":
+		return "Edit was not executed because approval was denied."
+	case "edit_read_required":
+		return "Edit was not executed because its approved file read is missing or no longer valid. Read the file again and propose a new edit."
+	case "rewrite_target_missing":
+		return "Edit conflict: the approved file name is missing or was renamed. Read the file again and propose a new edit."
+	case "rewrite_target_changed":
+		return "Edit conflict: the approved file or its contents changed before the write. Read the file again and propose a new edit."
+	case "rewrite_metadata_unverified":
+		return "Edit was not executed because the file metadata is outside the supported profile."
+	}
+	if result.WarningCode == "rewrite_post_write_name_unconfirmed" {
+		return toolOutcomeMessage(outcome) + " The released edit operation did not confirm the approved file name. Inspect the file path before relying on it."
+	}
+	return toolOutcomeMessage(outcome)
 }
 
 func resolveFilesystemReadInvocation(invocation tools.Invocation, workingDirectory string) (tools.Invocation, error) {
