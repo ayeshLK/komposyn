@@ -1,22 +1,30 @@
 # Temporary chat capability availability
 
-Evidence reviewed 2026-11-25. This matrix describes the bundled temporary
-chat routes and its current capabilities. “Supported” describes the
-provider protocol implementation and fixture-backed contract; it does not
+Evidence reviewed 2026-11-29 against `master` at
+`6987aba4565aa4ac36365423f7b3f18b59015fae`. This matrix describes the bundled
+temporary chat routes and their current source capabilities. “Supported”
+describes the provider protocol implementation and fixture-backed contract; it does not
 grant permission to execute a tool. Runtime availability also requires the
 host authorization, approval, and enforcement composition. No capability
 selection changes the provider, profile, authentication method, or billing
 route.
 
-The `apply_patch` creation behavior was delivered by merged PR #359
-(`32ae327bd44e4581fbf65933f7f5b02afb9ad67c`). The candidate in-place edit
-flow is being reviewed separately. It retains the creation request shape and
-adds `{read_call_id,old_text,new_text}`; it is not in `master` or a release.
-The edit remains limited to the Linux amd64/local ext4/trusted Bubblewrap
-descriptor-bind profile. The native edit case and maintainer enablement review
-remain pending. See [ADR-0010](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
-for the accepted historical replacement direction and the bounded in-place
-implementation candidate.
+Single-file creation was delivered in source by merged PR #359
+(`32ae327bd44e4581fbf65933f7f5b02afb9ad67c`); single-file editing followed in
+PR #367 (`20a5b9d816efdbc85acd3b8618034b2e4d8f3505`). Both are in current
+`master`. The latest published release remains v0.17.0, which predates the
+later directory-listing, search, creation, and editing changes. v0.18.0 is the
+expected next release, not yet published as of this review. A binary offers a
+capability only when built from a release containing that capability's
+change.
+
+Editing extends `apply_patch` with `{read_call_id,old_text,new_text}`. Its
+source registration is limited to Linux amd64, a retained local ext4 startup
+mutation scope, and trusted Bubblewrap descriptor binding. The native edit
+acceptance passed on the supported Ubuntu/ext4 profile with the real worker
+and a scripted provider; it does not establish a live-provider edit journey
+or signed v0.18.0 installers. See the [#322 edit closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157)
+and [candidate CI run](https://github.com/ayeshLK/komposyn/actions/runs/46177539719).
 
 The parity policy is that KompoSyn capabilities are offered across provider
 and supported subscription or authentication methods unless a provider imposes
@@ -57,8 +65,8 @@ filesystem access.
 | `read_file` | Conditional: supported client-tool route plus trusted Linux backend and complete host enforcement | Conditional: catalog-listed OAuth model plus trusted Linux backend and complete host enforcement. Operator-reported exact-file live journey passed on one account/model and Linux host. | Conditional: supported client-tool route plus trusted Linux backend and complete host enforcement | Unimplemented route |
 | `list_files` | Conditional: supported client-tool route plus trusted Linux backend and complete host enforcement | Conditional: catalog-listed OAuth model plus trusted Linux backend and complete host enforcement; live listing is not verified | Conditional: supported client-tool route plus trusted Linux backend and complete host enforcement | Unimplemented route |
 | `search_files` | Conditional: trusted Linux amd64 Bubblewrap descriptor-bind profile, complete owner coverage, ext4 selected directory, and explicit once approval | Conditional under the same host and ext4 requirements for catalog-listed OAuth models; no live search-provider journey is claimed | Conditional under the same host and ext4 requirements; no live search-provider journey is claimed | Unimplemented route |
-| `apply_patch` creation | Available in merged source on supported Linux amd64/ext4/descriptor-bind profile when a supported client-tool route, live owner coverage, and explicit once approval are present; no live provider journey is claimed | Available in merged source under the same host checks for catalog-listed OAuth models; no live creation-provider journey is claimed | Available in merged source under the same host checks and route requirements; no live creation-provider journey is claimed | Unimplemented route |
-| `apply_patch` edit | Candidate implementation only; pending native evidence and maintainer review before merge | Candidate implementation only for catalog-listed OAuth models; pending native evidence and maintainer review before merge | Candidate implementation only; pending native evidence and maintainer review before merge | Unimplemented route |
+| `apply_patch` creation | Conditional in current source: supported client-tool route, Linux amd64/local ext4 startup scope, trusted Bubblewrap descriptor binding, live host checks, and once approval; absent from v0.17.0 | Same host conditions for catalog-listed OAuth models; route protocol is supported, but no live creation-provider journey is claimed; absent from v0.17.0 | Same host and route conditions; no live creation-provider journey is claimed; absent from v0.17.0 | Unimplemented route |
+| `apply_patch` edit | Conditional in current source: supported client-tool route, Linux amd64/local ext4 startup scope, trusted Bubblewrap descriptor binding, complete approved read, live host checks, and once approval; absent from v0.17.0 | Same host conditions for catalog-listed OAuth models; no live-provider edit journey is claimed; absent from v0.17.0 | Same host and route conditions; no live-provider edit journey is claimed; absent from v0.17.0 | Unimplemented route |
 
 `list_files` is registered only when the Linux host has inspected the trusted
 Bubblewrap backend and composed the fixed worker. The runtime additionally
@@ -127,6 +135,16 @@ destination. Directory selection grants no read permission. See the [read
 acceptance record](issue-215-completion-tracking.md) and
 [#278 evidence record](https://github.com/ayeshLK/komposyn/issues/278#issuecomment-6798370362).
 
+`search_files` performs bounded, case-sensitive literal matching one line at
+a time; it is not a regular-expression or shell search. Queries are limited to
+512 bytes, only UTF-8 regular files up to 64 KiB are searched, and output and
+traversal have explicit work bounds. Results mark incomplete coverage, so a
+bounded no-match result is not proof that no match exists. Defaults are
+nonrecursive and exclude hidden and ignored entries; `.git` and protected
+resources are always excluded. Explicit options request recursion, hidden or
+ignored entries, and basename glob filters; those filters do not limit
+traversal.
+
 `search_files` is available conditionally for a narrow profile: trusted Linux
 amd64 Bubblewrap using the measured `ro-bind-fd` mode, complete owner coverage,
 and a selected directory whose retained descriptor maps to an ext4 mount and
@@ -156,9 +174,9 @@ and publication. Tool registration does not authorize a save. Each request
 creates one UTF-8 regular text file (up to 64 KiB, including empty content)
 under an existing in-scope parent, shows the exact target, complete
 contents/diff, and provider destination, and requires explicit once approval.
-Existing destinations are
-refused; editing, overwrite, append, rename, deletion, and directory creation
-remain unavailable.
+Existing destinations are refused. Creation does not overwrite or append to
+an existing file and does not create directories. Editing is a separate
+operation described below; rename and deletion remain unavailable.
 
 Behavioral coverage composes the actual sandbox Service with the existing
 runtime authorization and UI approval bridge, using real auth/settings
@@ -198,6 +216,34 @@ operation-specific descriptor-bind worker. Owner coverage, scope identity,
 and cleanup are still checked live; registration grants no write authority.
 This is available in source builds that include the merge, not necessarily in
 every released binary.
+
+Merged PR #367 adds one-file editing through the existing `apply_patch` tool.
+The host accepts an edit only for a complete `read_file` result approved in
+the same conversation and provider destination. The provider supplies
+`{read_call_id,old_text,new_text}` and no path or base bytes; the host resolves
+the target and original bytes from its read receipt. `old_text` must match at
+exactly one start offset. Before execution, once approval shows the exact
+target and complete diff. The edit uses the existing fixed startup mutation
+scope and requires Linux amd64, local ext4, trusted Bubblewrap descriptor
+binding, a supported client-tool route, and current owner-coverage, scope,
+policy, service, and cleanup checks. Registration is not authorization; these
+checks are repeated during the operation.
+
+If the target is missing, renamed, replaced, or changed at the final check, the
+edit is refused and needs a fresh approved read and proposal. A released
+in-place write interrupted by cancellation or another failure can leave
+partial or unknown content. The tool does not fall back to creation, replay,
+or rollback. It does not provide multi-file edits, rename, deletion, or
+arbitrary filesystem writes.
+
+The native edit case passed on the measured Ubuntu/ext4 profile using a
+scripted provider through normal chat dispatch and the real Bubblewrap worker.
+It verifies that bounded source path and worker behavior; it is not live
+provider validation. Candidate release CI passed for linux/amd64, linux/arm64,
+windows/amd64, windows/arm64, darwin/amd64, and darwin/arm64. These candidate
+build results are not signed v0.18.0 installer results. See the [#322 edit
+closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157)
+and [candidate CI run](https://github.com/ayeshLK/komposyn/actions/runs/46177539719).
 The PR #355 candidate was run on a trusted Linux amd64/ext4 host with BubbleWrap
 0.9.0 using `ro-bind-fd`: its original run and the corrected PR #356 follow-up
 each measured 17 of 18 cases, with the mount-boundary case unavailable. A

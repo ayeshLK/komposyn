@@ -7,8 +7,11 @@ inspect tool approvals, and help shape what comes next.
 Today you can exchange text with OpenAI or Anthropic, build a temporary plan,
 and answer model clarification questions. You choose the provider and model
 and inspect proposed tool actions before approving them. Conditional Linux
-file reads let you try disclosing one exact synthetic file. This is an early
-experiment with in-memory conversations; expect gaps and bring feedback.
+filesystem tools include exact-file reads, directory listing, bounded literal
+search, one-file creation, and one-file editing in current source. Their host
+requirements and release availability differ; see below before trying them.
+This is an early experiment with in-memory conversations; expect gaps and bring
+feedback.
 
 **Start with the [five-minute guided trial](docs/harness/first-use.md).** It
 covers installation, provider selection, a text exchange, and a plan approval.
@@ -25,7 +28,8 @@ For local token usage and cost reports, go directly to
 </details>
 
 This illustration captures the actual bundled UI with synthetic replies and
-tool events. It is staged, not a live provider session. The
+tool events. It is a historical v0.16.0 capture, staged rather than a live
+provider session, and predates the later filesystem tools in source. The
 [text walkthrough](docs/harness/first-use.md) gives equivalent actions;
 the [verification record](docs/harness/first-use-evidence.md) separates the
 capture from installation checks and prior source-build live evidence.
@@ -77,11 +81,12 @@ It requires PowerShell 5.1 or 7 and Cosign v2.4.3, and covers `PATH` setup.
    to exchange text, request `update_plan`, inspect the approval, and open
    `/plan`. The basic trial needs no workspace or file-access backend.
 
-The walkthrough targets released
-[v0.16.0](https://github.com/ayeshLK/komposyn/releases/tag/v0.16.0).
-Prior live ChatGPT OAuth checks cover one account/model on one Linux host
-using source builds. Other live routes and broader platforms remain
-unverified; consult the [capability matrix](docs/harness/capability-availability.md).
+The walkthrough targets the latest published release checked on 2026-11-29,
+[v0.17.0](https://github.com/ayeshLK/komposyn/releases/tag/v0.17.0). Its
+embedded screenshot is a historical v0.16.0 capture. Prior live ChatGPT OAuth
+checks cover one account/model on one Linux host using source builds. Other
+live routes and broader platforms remain unverified; consult the
+[capability matrix](docs/harness/capability-availability.md).
 For build instructions, see the [harness guide](docs/harness/README.md).
 For upgrades and removal, see [installation](docs/installation.md); uninstalling
 preserves auth/settings and separate Token Logger data.
@@ -90,8 +95,10 @@ preserves auth/settings and separate Token Logger data.
 
 Bundled OpenAI Responses and Anthropic Messages adapters support text chat
 and conversation-local `update_plan` and `request_user_input` on explicitly
-supported routes. `/permissions` lets you inspect and revoke temporary grants.
-The [harness guide](docs/harness/README.md) explains controls and lifecycle.
+supported routes. The source on `master` also includes conditional Linux
+`read_file`, `list_files`, `search_files`, one-file creation, and one-file
+editing. `/permissions` lets you inspect and revoke temporary grants. The
+[harness guide](docs/harness/README.md) explains controls and lifecycle.
 
 `read_file` is optional and conditional on Linux with a trusted
 `/usr/bin/bwrap`, usable namespaces/seccomp, and successful host inspection.
@@ -100,19 +107,27 @@ and **Provider destination**; selecting a working directory grants no read acces
 Use only synthetic content for the [optional file trial](docs/harness/first-use.md#4-optionally-disclose-one-synthetic-linux-file).
 Native evidence remains limited to recorded Linux amd64/Bubblewrap profiles.
 
-One-file creation is conditionally available in merged source for supported
-Linux amd64 hosts using local ext4 and trusted Bubblewrap `ro-bind-fd`, subject
-to live owner, scope, policy, service and cleanup checks. A source merge does
-not itself publish a tagged binary release. Editing existing files, shell
+Directory listing, literal text search, single-file creation, and single-file
+editing are conditional on their reviewed Linux host profiles and live
+authorization checks. Creation and editing require Linux amd64, a local ext4
+startup scope, trusted Bubblewrap descriptor binding, complete owner coverage,
+and current scope, policy, service, and cleanup readiness. Editing requires an
+approved complete read from the same conversation and provider destination,
+an exact unique text match, and once approval of the exact target and full
+diff. As checked on 2026-11-29, the latest published release is v0.17.0. It
+includes conditional exact-file reads but predates directory listing, search,
+creation, and editing. Source builds from current `master` include the later
+changes; v0.18.0 is the expected next release but has not been published. A
+binary includes a capability only when it is built and published from source
+containing the relevant change. Shell
 execution, web/image tools, MCP, persistent conversations, projects, sessions,
 and persistent tasks remain unavailable. Provider and UI contracts are
 experimental and role-specific, with implementations explicitly bundled in
 the executable. General third-party plugin loading, a universal plugin API,
 and a marketplace are proposed direction, not current features. See the
 [capability availability guide](docs/harness/capability-availability.md) for
-the supported profile and readiness conditions. The accepted [editing
-boundary](docs/adr/0010-propose-approved-entry-replacement-for-file-editing.md)
-remains separate and does not enable an editing capability.
+route and host conditions. The accepted [editing boundary](docs/adr/0010-propose-approved-entry-replacement-for-file-editing.md)
+is implemented by merged PR #367 for its bounded profile.
 
 ## Token Logger
 

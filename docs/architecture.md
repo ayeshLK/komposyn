@@ -28,17 +28,25 @@ use centralized action and exact conversation-resource authorization and keep
 their state in memory. The separately reviewed Linux `read_file` capability
 requires trusted backend inspection, an explicit root, retained exact-object
 admission and target-specific once approval. Its [read-focused acceptance](harness/issue-215-completion-tracking.md)
-is scoped to the recorded native profiles. Filesystem mutation, process, web,
-and image tools remain unavailable, except for the separately bounded
-one-file creation capability delivered in source by PR #359. Creation is
-eligible only on supported Linux amd64 hosts using local ext4 and trusted
-Bubblewrap `ro-bind-fd`, and only while live owner, scope, policy, service and
-cleanup checks pass. A merged source capability does not mean a tagged binary
-release is available. Editing existing files remains unavailable. These
-milestones do not establish a general harness runtime or plugin API. The
-accepted editing boundary is recorded in
-[ADR-0010](adr/0010-propose-approved-entry-replacement-for-file-editing.md);
-no editing mechanism or profile has passed acceptance.
+is scoped to the recorded native profiles. The experimental chat also offers
+conditional directory listing, bounded literal text search, one-file creation,
+and one-file editing through its role-specific tools. Creation and editing
+require Linux amd64, local ext4, trusted Bubblewrap `ro-bind-fd`, a retained
+startup mutation scope, and live owner, scope, policy, service, and cleanup
+checks. Editing uses the complete `read_file` result approved in the same
+conversation and provider destination, requires an exact unique text match,
+and presents the exact target and complete diff for once approval. A missing,
+renamed, replaced, or changed target at the final check requires a fresh
+approved read and proposal; an interrupted rewrite can leave partial or
+unknown content. These capabilities are in source on current `master`; a
+published binary includes them only if built from a release containing the
+corresponding changes. As checked on 2026-11-29, the latest published release
+is v0.17.0, which predates listing, search, creation, and editing; v0.18.0 is
+planned but not yet published. These milestones do not establish a general
+harness runtime or plugin API. See the
+[capability availability guide](harness/capability-availability.md) and the
+accepted [editing boundary](adr/0010-propose-approved-entry-replacement-for-file-editing.md).
+Process, web, and image tools remain unavailable.
 
 ```mermaid
 flowchart LR
