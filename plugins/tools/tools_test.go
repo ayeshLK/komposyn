@@ -352,6 +352,10 @@ func TestCreateFileDefinitionAndStrictArguments(t *testing.T) {
 	if err != nil || parsed.Create != nil || parsed.Edit == nil || parsed.Edit.ReadCallID != "read-1" || parsed.Edit.OldText != "before" || parsed.Edit.NewText != "after" {
 		t.Fatalf("ParseApplyPatch(edit)=(%+v,%v)", parsed, err)
 	}
+	emptyReplacement, err := ParseApplyPatch([]byte(`{"read_call_id":"read-1","old_text":"before","new_text":""}`))
+	if err != nil || emptyReplacement.Edit == nil || emptyReplacement.Edit.NewText != "" {
+		t.Fatalf("explicit empty edit replacement was rejected: %+v, %v", emptyReplacement, err)
+	}
 	created, err := ParseApplyPatch(valid)
 	if err != nil || created.Create == nil || created.Edit != nil || created.Create.Path != "nested/new.txt" {
 		t.Fatalf("ParseApplyPatch(creation)=(%+v,%v)", created, err)
@@ -362,6 +366,7 @@ func TestCreateFileDefinitionAndStrictArguments(t *testing.T) {
 		`{"read_call_id":"r","old_text":"x","new_text":"y","path":"f"}`,
 		`{"read_call_id":"r","old_text":"","new_text":"y"}`,
 		`{"read_call_id":"r","old_text":"x","new_text":"y","extra":true}`,
+		`{"read_call_id":"r","old_text":"x","new_text":null}`,
 	} {
 		if _, err := ParseApplyPatch([]byte(raw)); err == nil {
 			t.Errorf("ParseApplyPatch(%s) unexpectedly succeeded", raw)

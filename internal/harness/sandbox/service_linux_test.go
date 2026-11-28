@@ -3589,10 +3589,13 @@ type creationBarrierCaptureProvider struct {
 	want             string
 	editCallID       string
 	edit             *tools.EditFileInput
+	editOutcome      tools.Outcome
 	requests         int
 	capturePublished bool
 	captureCount     int
 	barrierRetired   bool
+	editIssued       bool
+	editResultSeen   bool
 }
 
 type creationCaptureBarrierHost struct {
@@ -3652,10 +3655,32 @@ func (p *creationBarrierCaptureProvider) StreamChat(ctx context.Context, request
 			editRequested = true
 		}
 	}
-	if p.edit != nil && editRequested {
+	if p.edit != nil && editRequested && !p.editIssued {
+		p.editIssued = true
 		arguments, _ := json.Marshal(p.edit)
 		callRaw, _ := json.Marshal(map[string]any{"type": "function_call", "id": "item-" + p.editCallID, "call_id": p.editCallID, "name": string(tools.CreateFileID), "arguments": string(arguments), "status": "completed"})
 		return provider.Result{Outcome: provider.OutcomeCompleted, Completion: provider.CompletionToolCalls, Text: "edit", Native: []json.RawMessage{callRaw}, ToolCalls: []provider.ToolCall{{CallID: p.editCallID, ToolID: tools.CreateFileID, Arguments: arguments}}}, nil
+	}
+	if p.editIssued && !p.editResultSeen {
+		for _, message := range request.Messages {
+			if message.ToolResult == nil || message.ToolResult.CallID != p.editCallID {
+				continue
+			}
+			var envelope struct {
+				Outcome tools.Outcome `json:"outcome"`
+			}
+			wantOutcome := p.editOutcome
+			if wantOutcome == "" {
+				wantOutcome = tools.OutcomeSucceeded
+			}
+			if json.Unmarshal([]byte(message.ToolResult.Content), &envelope) != nil || envelope.Outcome != wantOutcome || message.ToolResult.IsError != (wantOutcome != tools.OutcomeSucceeded && wantOutcome != tools.OutcomeDeclined) {
+				return provider.Result{}, errors.New("edit result was not correlated with its expected outcome")
+			}
+			p.editResultSeen = true
+		}
+		if !p.editResultSeen {
+			return provider.Result{}, errors.New("approved edit result was absent from provider continuation")
+		}
 	}
 	message, _ := json.Marshal(map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]any{"type": "output_text", "text": "continued"}}})
 	return provider.Result{Outcome: provider.OutcomeCompleted, Completion: provider.CompletionFinal, Text: "continued", Native: []json.RawMessage{message}}, nil

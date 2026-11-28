@@ -2054,7 +2054,7 @@ func TestNativeRewriteProviderDispatchApprovedEdit(t *testing.T) {
 
 	fixture := &creationBarrierCaptureProvider{
 		path: f.target, callID: callID, want: base, barrierRetired: true,
-		editCallID: "rewrite-approved-edit", edit: &tools.EditFileInput{ReadCallID: callID, OldText: suffix, NewText: ""},
+		editCallID: "rewrite-approved-edit", edit: &tools.EditFileInput{ReadCallID: callID, OldText: base, NewText: replacement},
 	}
 	providers, err := model.NewRegistry(fixture)
 	if err != nil {
@@ -2076,8 +2076,8 @@ func TestNativeRewriteProviderDispatchApprovedEdit(t *testing.T) {
 			return permissions.ApprovalCancel, "", errors.New("rewrite approval did not bind the original destination")
 		}
 		saveDiff = pending.Request.Requirements[0].Description
-		if !strings.Contains(saveDiff, base) || !strings.Contains(saveDiff, replacement) {
-			return permissions.ApprovalCancel, "", errors.New("save approval omitted the complete replacement diff")
+		if !strings.Contains(saveDiff, fmt.Sprintf("- %q\n+ %q\n", base, replacement)) {
+			return permissions.ApprovalCancel, "", errors.New("save approval omitted the exact full-file replacement diff")
 		}
 		return permissions.ApprovalOnce, "", nil
 	})
@@ -2117,8 +2117,8 @@ func TestNativeRewriteProviderDispatchApprovedEdit(t *testing.T) {
 		result.ErrorCode = editTurn.ToolActivities[0].Message
 	}
 	r.RewriteWriteAttempts = f.tracked.rewriteAttemptCount()
-	if approvalCount != 2 || saveDiff == "" {
-		t.Fatalf("complete save diff was not approved exactly once: approvals=%d", approvalCount)
+	if approvalCount != 2 || saveDiff == "" || !fixture.editIssued || !fixture.editResultSeen || fixture.requests != 4 {
+		t.Fatalf("edit approval or correlated provider result was not completed once: approvals=%d edit_issued=%t result_seen=%t provider_requests=%d", approvalCount, fixture.editIssued, fixture.editResultSeen, fixture.requests)
 	}
 	diffHash := sha256.Sum256([]byte(saveDiff))
 	r.RewriteDiffSHA256 = hex.EncodeToString(diffHash[:])

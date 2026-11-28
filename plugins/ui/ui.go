@@ -159,6 +159,7 @@ type CapabilityAvailability struct {
 	Reason    string
 }
 type FilesystemReadAvailability = CapabilityAvailability
+type FilesystemEditAvailability = CapabilityAvailability
 type FilesystemCreationScope struct {
 	StartupDirectory      string
 	State                 string
@@ -183,6 +184,7 @@ type Snapshot struct {
 	RequestInputAvailability       CapabilityAvailability
 	FilesystemReadAvailability     FilesystemReadAvailability
 	FilesystemCreationAvailability FilesystemCreationAvailability
+	FilesystemEditAvailability     FilesystemEditAvailability
 	WorkingDirectory               string
 	Version                        string
 }

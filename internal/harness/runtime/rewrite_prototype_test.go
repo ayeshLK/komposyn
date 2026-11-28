@@ -16,6 +16,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"github.com/ayeshLK/komposyn/internal/harness/permissions"
+	provider "github.com/ayeshLK/komposyn/plugins/model-provider"
 	"github.com/ayeshLK/komposyn/plugins/tools"
 )
 
@@ -109,25 +111,78 @@ func TestRewritePrototypeApprovalBindsAndConsumesCompleteEdit(t *testing.T) {
 }
 
 func TestApprovedFileEditRequiresUniqueExactContextBeforeApproval(t *testing.T) {
-	for _, base := range []string{"before\n before\n", "elsewhere\n"} {
-		r := syntheticAuthorityRuntime()
-		r.filesystemEditingEnabled = true
-		r.retainRewritePrototypeRead(privateReadCaptureRecord{
-			operation: string(tools.ReadFileID), rewriteRevision: "revision",
-			target: filepath.Join(t.TempDir(), "file"), root: t.TempDir(), destination: "provider",
-			conversationID: "conversation", callID: "read-call", identity: "1:2:32768",
-			admission: "admission", serviceID: "service", expires: time.Now().Add(time.Minute), bytes: []byte(base),
+	for _, test := range []struct {
+		name, base, oldText string
+	}{
+		{name: "repeated", base: "before\n before\n", oldText: "before\n"},
+		{name: "overlapping", base: "ababa", oldText: "aba"},
+		{name: "absent", base: "elsewhere\n", oldText: "before\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			r := syntheticAuthorityRuntime()
+			r.filesystemEditingEnabled = true
+			r.retainRewritePrototypeRead(privateReadCaptureRecord{
+				operation: string(tools.ReadFileID), rewriteRevision: "revision",
+				target: filepath.Join(t.TempDir(), "file"), root: t.TempDir(), destination: "provider",
+				conversationID: "conversation", callID: "read-call", identity: "1:2:32768",
+				admission: "admission", serviceID: "service", expires: time.Now().Add(time.Minute), bytes: []byte(test.base),
+			})
+			approvals := 0
+			r.approval = ToolApprovalFunc(func(context.Context, permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+				approvals++
+				return permissions.ApprovalOnce, "", nil
+			})
+			result, err := r.runApprovedFileEdit(context.Background(), "conversation", "turn", "edit", "read-call", "provider", test.oldText, "after\n")
+			if err == nil || result.Outcome != tools.OutcomeNotExecuted || approvals != 0 {
+				t.Fatalf("base %q reached approval or write: result=%+v approvals=%d err=%v", test.base, result, approvals, err)
+			}
+			r.invalidateReadAuthority()
 		})
-		approvals := 0
-		r.approval = ToolApprovalFunc(func(context.Context, permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
-			approvals++
-			return permissions.ApprovalOnce, "", nil
+	}
+}
+
+func TestProviderEditApprovalCancelDenyAndRedirect(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		choice     permissions.ApprovalChoice
+		redirect   string
+		want       tools.Outcome
+		wantStop   bool
+		wantPrompt string
+	}{
+		{name: "cancel turn", choice: permissions.ApprovalCancel, want: tools.OutcomeCancelled, wantStop: true},
+		{name: "deny", choice: permissions.ApprovalDeny, want: tools.OutcomeNotExecuted},
+		{name: "redirect", choice: permissions.ApprovalRedirect, redirect: "summarize instead", want: tools.OutcomeNotExecuted, wantPrompt: "summarize instead"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			registry := tools.NewRegistry()
+			if err := registry.Register(createFileTool{}); err != nil {
+				t.Fatal(err)
+			}
+			r := newToolRuntime(ToolRuntimeConfig{Registry: registry, Approval: ToolApprovalFunc(func(context.Context, permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+				return test.choice, test.redirect, nil
+			})})
+			r.filesystemEditingEnabled = true
+			r.readAdmission = rewriteApprovalTestHost{execute: func(context.Context, *ApprovedRewritePrototype) (tools.Result, error) {
+				t.Fatal("edit reached the host without once approval")
+				return tools.Result{}, nil
+			}}
+			r.retainRewritePrototypeRead(privateReadCaptureRecord{
+				operation: string(tools.ReadFileID), rewriteRevision: "revision", target: filepath.Join(t.TempDir(), "file"), root: t.TempDir(),
+				destination: "provider", conversationID: "conversation", callID: "read-call", identity: "1:2:32768",
+				admission: "admission", serviceID: "service", expires: time.Now().Add(time.Minute), bytes: []byte("before"),
+			})
+			t.Cleanup(r.invalidateReadAuthority)
+			arguments, err := json.Marshal(tools.EditFileInput{ReadCallID: "read-call", OldText: "before", NewText: "after"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			definition := tools.CreateFileDefinition()
+			result, activity, redirect, stop, capture := r.executeOne(context.Background(), "conversation", "turn", provider.ToolCall{CallID: "edit-call", ToolID: tools.CreateFileID, Arguments: arguments}, []tools.Definition{definition}, 4096, "", func() bool { return true }, nil, "provider")
+			if capture != nil || activity.Outcome != test.want || stop != test.wantStop || redirect != test.wantPrompt || result.IsError != (test.want != tools.OutcomeSucceeded) {
+				t.Fatalf("edit approval outcome result=%+v activity=%+v redirect=%q stop=%t capture=%v", result, activity, redirect, stop, capture)
+			}
 		})
-		result, err := r.runApprovedFileEdit(context.Background(), "conversation", "turn", "edit", "read-call", "provider", "before\n", "after\n")
-		if err == nil || result.Outcome != tools.OutcomeNotExecuted || approvals != 0 {
-			t.Fatalf("base %q reached approval or write: result=%+v approvals=%d err=%v", base, result, approvals, err)
-		}
-		r.invalidateReadAuthority()
 	}
 }
 

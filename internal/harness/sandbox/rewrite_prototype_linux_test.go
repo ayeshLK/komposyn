@@ -117,7 +117,7 @@ func TestRewritePrototypeComposedReadAndApprovalRefuseRenamedTarget(t *testing.T
 	}
 	fixture := &creationBarrierCaptureProvider{
 		path: target, callID: "approved-read", want: base, barrierRetired: true,
-		editCallID: "approved-edit", edit: &tools.EditFileInput{ReadCallID: "approved-read", OldText: "original", NewText: "new"},
+		editCallID: "approved-edit", edit: &tools.EditFileInput{ReadCallID: "approved-read", OldText: "original", NewText: "new"}, editOutcome: tools.OutcomeNotExecuted,
 	}
 	providers, err := model.NewRegistry(fixture)
 	if err != nil {
@@ -158,7 +158,7 @@ func TestRewritePrototypeComposedReadAndApprovalRefuseRenamedTarget(t *testing.T
 		t.Fatalf("read flow unexpectedly requested edit approval: %d", approvals)
 	}
 	result, err := chat.Send(ctx, "edit approved file", nil)
-	if approvals != 2 || err != nil || result.Outcome != provider.OutcomeInterrupted || len(result.ToolActivities) != 1 || result.ToolActivities[0].Outcome != tools.OutcomeNotExecuted || !strings.Contains(result.ToolActivities[0].Message, "Edit conflict") {
+	if approvals != 2 || err != nil || result.Outcome != provider.OutcomeCompleted || len(result.ToolActivities) != 1 || result.ToolActivities[0].Outcome != tools.OutcomeNotExecuted || !strings.Contains(result.ToolActivities[0].Message, "Edit conflict") {
 		t.Fatalf("rename after review: approvals=%d, result=%+v, err=%v", approvals, result, err)
 	}
 	if got, err := os.ReadFile(target + ".moved"); err != nil || string(got) != base {

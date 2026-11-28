@@ -1018,6 +1018,13 @@ func (r *toolRuntime) executeOne(ctx context.Context, conversationID, turnID str
 		}
 		update("awaiting approval")
 		result, err := r.runApprovedFileEdit(ctx, conversationID, turnID, call.CallID, parsed.Edit.ReadCallID, destination, parsed.Edit.OldText, parsed.Edit.NewText)
+		var redirected *filesystemReadRedirectError
+		if errors.As(err, &redirected) {
+			activity.Outcome = tools.OutcomeNotExecuted
+			activity.Message = "user redirected the turn; edit was not executed"
+			update("finished")
+			return fixedToolResult(call.CallID, tools.OutcomeNotExecuted, activity.Message, maxBytes), activity, redirected.instruction, false, nil
+		}
 		outcome := validateResultOutcome(result)
 		if err != nil && outcome == tools.OutcomeSucceeded {
 			outcome = tools.OutcomeUnknown

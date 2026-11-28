@@ -84,6 +84,42 @@ func (r *toolRuntime) clearRewritePrototypeRead() {
 	r.rewritePrototypeRead = privateReadCaptureRecord{}
 }
 
+// respondEditApproval records only the expected edit transaction. A once
+// grant advances the read continuation through the runtime-owned transition;
+// deny, cancel, and redirect preserve it only while the store revision stays
+// current.
+func (r *toolRuntime) respondEditApproval(id string, choice permissions.ApprovalChoice, redirect string, request permissions.Request, expectedEpoch uint64) (permissions.ApprovalResponse, error) {
+	r.readAuthorityMu.Lock()
+	beforeEpoch := r.readAuthorityEpoch
+	if expectedEpoch != beforeEpoch {
+		r.readAuthorityMu.Unlock()
+		return permissions.ApprovalResponse{}, errReadAuthorityInvalid
+	}
+	response, err := r.coordinator.Respond(id, choice, redirect)
+	if err == nil {
+		if response.Outcome == permissions.ApprovalGranted {
+			if !r.advanceReadAuthorityRevisionLocked(response.Transition, request, true) {
+				err = errReadAuthorityInvalid
+			}
+		} else {
+			currentRevision, _ := r.grants.Snapshot(request.ConversationID)
+			if currentRevision != r.readGrantRevision {
+				r.invalidateReadAuthorityLocked()
+				err = errReadAuthorityInvalid
+			}
+		}
+	}
+	retired := beforeEpoch != r.readAuthorityEpoch
+	r.readAuthorityMu.Unlock()
+	if retired && r.retireHistory != nil {
+		r.retireHistory(request.ConversationID)
+	}
+	if err != nil {
+		return permissions.ApprovalResponse{}, err
+	}
+	return response, nil
+}
+
 // runApprovedFileEdit derives the base and target exclusively from the
 // approved read receipt. The provider supplies one exact context and its
 // replacement, never a pathname or revision claim.
@@ -97,14 +133,26 @@ func (r *toolRuntime) runApprovedFileEdit(ctx context.Context, conversation, tur
 	}
 	base := string(receipt.bytes)
 	r.readAuthorityMu.Unlock()
-	if oldText == "" || strings.Count(base, oldText) != 1 {
+	index, unique := uniqueTextOffset(base, oldText)
+	if !unique {
 		return tools.Result{Outcome: tools.OutcomeNotExecuted, ErrorCode: "edit_context_ambiguous"}, errors.New("edit context must occur exactly once in the approved read")
 	}
-	content := strings.Replace(base, oldText, newText, 1)
+	content := base[:index] + newText + base[index+len(oldText):]
 	if !rewritePrototypeText(base, content) {
 		return tools.Result{Outcome: tools.OutcomeNotExecuted, ErrorCode: "edit_text_unsupported"}, errors.New("edit result exceeds the supported text or line-ending profile")
 	}
 	return r.runRewritePrototype(ctx, conversation, turn, call, readCall, destination, base, content)
+}
+
+func uniqueTextOffset(base, oldText string) (int, bool) {
+	if oldText == "" {
+		return 0, false
+	}
+	first := strings.Index(base, oldText)
+	if first < 0 || strings.Index(base[first+1:], oldText) >= 0 {
+		return 0, false
+	}
+	return first, true
 }
 
 // runRewritePrototype consumes a validated prior-read receipt, presents one
@@ -159,40 +207,65 @@ func (r *toolRuntime) runRewritePrototype(ctx context.Context, conversation, tur
 	if err != nil {
 		return refused, err
 	}
-	pending, _, err := r.beginApproval(request, epoch)
+	pending, approvalDecision, err := r.beginApproval(request, epoch)
 	if err != nil || pending.ID == "" {
 		return refused, errors.Join(errReadAuthorityInvalid, err)
 	}
 	defer func() { _, _ = r.coordinator.Respond(pending.ID, permissions.ApprovalCancel, "") }()
 	choice, redirect, err := r.approval.Review(ctx, pending)
-	if err != nil {
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		r.coordinator.CancelConversation(conversation)
+		return tools.Result{Outcome: tools.OutcomeCancelled, ErrorCode: "cancelled"}, nil
+	}
+	if err != nil || choice == "" {
+		r.coordinator.CancelConversation(conversation)
 		return refused, err
 	}
-	if choice != permissions.ApprovalOnce || redirect != "" {
+	switch choice {
+	case permissions.ApprovalDeny, permissions.ApprovalCancel:
+		response, responseErr := r.respondEditApproval(pending.ID, choice, "", request, epoch)
+		if responseErr != nil {
+			return refused, responseErr
+		}
+		if response.Outcome == permissions.ApprovalCancelled {
+			return tools.Result{Outcome: tools.OutcomeCancelled, ErrorCode: "cancelled"}, nil
+		}
+		return tools.Result{Outcome: tools.OutcomeNotExecuted, ErrorCode: "edit_denied"}, nil
+	case permissions.ApprovalRedirect:
+		bounded, valid := boundedRedirect(redirect)
+		if !valid || bounded == "" {
+			r.coordinator.CancelConversation(conversation)
+			return refused, errors.New("edit redirect instruction is invalid")
+		}
+		response, responseErr := r.respondEditApproval(pending.ID, choice, bounded, request, epoch)
+		if responseErr != nil || response.Outcome != permissions.ApprovalRedirected {
+			return refused, errors.Join(errReadAuthorityInvalid, responseErr)
+		}
+		return refused, &filesystemReadRedirectError{instruction: bounded}
+	case permissions.ApprovalOnce:
+		if redirect != "" {
+			r.coordinator.CancelConversation(conversation)
+			return refused, errors.New("edit approval included an unexpected redirect")
+		}
+	default:
+		r.coordinator.CancelConversation(conversation)
 		return refused, nil
 	}
 
-	r.readAuthorityMu.Lock()
-	if epoch != r.readAuthorityEpoch || !time.Now().Before(receipt.expires) || ctx.Err() != nil {
-		r.readAuthorityMu.Unlock()
+	if !r.readAuthorityEpochCurrent(epoch) || !time.Now().Before(receipt.expires) || ctx.Err() != nil {
 		return refused, errReadAuthorityInvalid
 	}
-	response, err := r.coordinator.Respond(pending.ID, choice, redirect)
-	if err != nil || response.Outcome != permissions.ApprovalGranted {
-		r.readAuthorityMu.Unlock()
+	response, err := r.respondEditApproval(pending.ID, choice, redirect, request, epoch)
+	if err != nil || response.Outcome != permissions.ApprovalGranted || !response.Decision.Ready() || response.Transition.BeforeRevision != approvalDecision.Revision || response.Transition.Binding != request.Binding {
 		return refused, errors.Join(errReadAuthorityInvalid, err)
 	}
-	transition, err := r.consumePermissionLocked(request, response.Transition.AfterRevision, epoch, false)
+	r.readAuthorityMu.Lock()
+	transition, err := r.consumePermissionLocked(request, response.Transition.AfterRevision, epoch, true)
 	if err != nil || len(transition.ConsumedIDs) != len(request.RequireOnceKeys) {
 		r.readAuthorityMu.Unlock()
 		return refused, errors.Join(errReadAuthorityInvalid, err)
 	}
-	retired := epoch != r.readAuthorityEpoch
-	epoch = r.readAuthorityEpoch
 	r.readAuthorityMu.Unlock()
-	if retired && r.retireHistory != nil {
-		r.retireHistory(conversation)
-	}
 
 	approvedBytes := []byte(content)
 	defer clear(approvedBytes)

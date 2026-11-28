@@ -125,6 +125,11 @@ func ParseApplyPatch(raw []byte) (ApplyPatchInput, error) {
 	if err := decodeStrictObject(raw, MaxApplyPatchInputBytes, &edit); err != nil {
 		return ApplyPatchInput{}, err
 	}
+	var replacement *string
+	if err := json.Unmarshal(fields["new_text"], &replacement); err != nil || replacement == nil {
+		return ApplyPatchInput{}, errors.New("edit replacement must be explicitly provided as a string")
+	}
+	edit.NewText = *replacement
 	if edit.ReadCallID == "" || len(edit.ReadCallID) > 256 || strings.TrimSpace(edit.ReadCallID) != edit.ReadCallID ||
 		len(edit.OldText) == 0 || len(edit.OldText) > MaxEditTextBytes || len(edit.NewText) > MaxEditTextBytes ||
 		!utf8.ValidString(edit.OldText) || !utf8.ValidString(edit.NewText) || strings.ContainsAny(edit.OldText+edit.NewText, "\x00") {

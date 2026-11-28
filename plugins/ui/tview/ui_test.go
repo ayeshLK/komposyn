@@ -56,6 +56,7 @@ type clientStub struct {
 	requestInputAvailability ui.CapabilityAvailability
 	readAvailability         ui.FilesystemReadAvailability
 	creationAvailability     ui.FilesystemCreationAvailability
+	editAvailability         ui.FilesystemEditAvailability
 	workingDirectory         string
 	workingDirectoryHook     func(context.Context, string) error
 	revoked                  []string
@@ -176,7 +177,7 @@ func (c *clientStub) Snapshot() ui.Snapshot {
 	c.mu.Lock()
 	hook := c.snapshotHook
 	c.snapshotHook = nil
-	snapshot := ui.Snapshot{Selected: c.selected, Turns: append([]ui.Turn(nil), c.turns...), Usage: append([]ui.ModelUsage(nil), c.usage...), Version: c.version, Plan: append([]ui.PlanStep(nil), c.plan...), ToolActivities: append([]ui.ToolActivity(nil), c.toolActivities...), UpdatePlanAvailability: c.updatePlanAvailability, RequestInputAvailability: c.requestInputAvailability, FilesystemReadAvailability: c.readAvailability, FilesystemCreationAvailability: c.creationAvailability, WorkingDirectory: c.workingDirectory}
+	snapshot := ui.Snapshot{Selected: c.selected, Turns: append([]ui.Turn(nil), c.turns...), Usage: append([]ui.ModelUsage(nil), c.usage...), Version: c.version, Plan: append([]ui.PlanStep(nil), c.plan...), ToolActivities: append([]ui.ToolActivity(nil), c.toolActivities...), UpdatePlanAvailability: c.updatePlanAvailability, RequestInputAvailability: c.requestInputAvailability, FilesystemReadAvailability: c.readAvailability, FilesystemCreationAvailability: c.creationAvailability, FilesystemEditAvailability: c.editAvailability, WorkingDirectory: c.workingDirectory}
 	c.mu.Unlock()
 	if hook != nil {
 		return hook()
@@ -1959,11 +1960,12 @@ func TestHelpShowsFullAvailabilityReasons(t *testing.T) {
 		updatePlanAvailability:   ui.CapabilityAvailability{State: "unknown_route", Reason: "Tool protocol support is unverified."},
 		requestInputAvailability: ui.CapabilityAvailability{State: "enforcement_unavailable", Reason: "Host authorization is not configured."},
 		creationAvailability:     ui.FilesystemCreationAvailability{CapabilityAvailability: ui.CapabilityAvailability{State: "not_registered", Reason: "File creation remains unavailable in normal chat."}, Scope: ui.FilesystemCreationScope{StartupDirectory: "/tmp/synthetic-launch", State: "identity-retained"}},
+		editAvailability:         ui.FilesystemEditAvailability{Available: true, State: "available", Reason: "Explicit once approval is required for the exact diff."},
 	}
 	u := &terminal{client: client, output: newTranscriptView(), input: newComposerInput(), commands: supportedCommands()}
 	u.runCommand("/help")
 	got := u.transcript[0].text
-	for _, reason := range []string{"Select a model with /model to check file-reading support.", "Tool protocol support is unverified.", "Host authorization is not configured.", "File creation remains unavailable in normal chat.", "/tmp/synthetic-launch"} {
+	for _, reason := range []string{"Select a model with /model to check file-reading support.", "Tool protocol support is unverified.", "Host authorization is not configured.", "File creation remains unavailable in normal chat.", "apply_patch edit available", "Explicit once approval is required for the exact diff.", "/tmp/synthetic-launch"} {
 		if !strings.Contains(got, reason) {
 			t.Errorf("help missing availability reason %q: %q", reason, got)
 		}
