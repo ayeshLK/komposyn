@@ -293,12 +293,13 @@ func (r *toolRuntime) runRewritePrototype(ctx context.Context, conversation, tur
 	if currentErr := approved.withCurrent(func() error { return nil }); currentErr != nil {
 		// Retain a proven partial effect as a status only. The invalidated
 		// attempt cannot publish target details or claim verified completion.
-		retired := tools.Result{Outcome: tools.OutcomeUnknown, ErrorCode: "rewrite_result_stale"}
+		retired := tools.Result{Outcome: tools.OutcomeUnknown, ErrorCode: "rewrite_result_stale", WarningCode: result.WarningCode}
 		switch result.Outcome {
 		case tools.OutcomePartial:
-			retired = tools.Result{Outcome: tools.OutcomePartial, ErrorCode: "rewrite_partial"}
+			retired = tools.Result{Outcome: tools.OutcomePartial, ErrorCode: "rewrite_partial", WarningCode: result.WarningCode}
 		case tools.OutcomeNotExecuted:
 			retired = refused
+			retired.WarningCode = result.WarningCode
 		}
 		return retired, errors.Join(err, ctx.Err(), currentErr)
 	}

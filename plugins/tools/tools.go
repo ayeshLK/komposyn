@@ -83,6 +83,7 @@ type Result struct {
 	Content        []Content
 	Truncated      bool
 	ErrorCode      string
+	WarningCode    string
 }
 
 // Tool implementations are trusted bundled adapters. Execute must only be

@@ -194,15 +194,16 @@ func TestProviderEditApprovalCancelDenyAndRedirect(t *testing.T) {
 
 func TestEditOutcomeMessageIncludesHostWarningAndRefusalReason(t *testing.T) {
 	for _, test := range []struct {
-		code, want string
-		outcome    tools.Outcome
+		code, warning, want string
+		outcome             tools.Outcome
 	}{
-		{code: "rewrite_post_write_name_unconfirmed", outcome: tools.OutcomeSucceeded, want: "Tool completed. The write was attempted, but the approved file name could not be confirmed"},
-		{code: "rewrite_post_write_name_unconfirmed", outcome: tools.OutcomePartial, want: "partially completed"},
+		{warning: "rewrite_post_write_name_unconfirmed", outcome: tools.OutcomeSucceeded, want: "Tool completed. The released edit operation did not confirm the approved file name"},
+		{warning: "rewrite_post_write_name_unconfirmed", outcome: tools.OutcomeNotExecuted, want: "Tool was not executed. The released edit operation did not confirm the approved file name"},
+		{warning: "rewrite_post_write_name_unconfirmed", outcome: tools.OutcomePartial, want: "partially completed"},
 		{code: "edit_denied", outcome: tools.OutcomeNotExecuted, want: "approval was denied"},
-		{code: "edit_context_ambiguous", outcome: tools.OutcomeNotExecuted, want: "matches more than one position"},
+		{code: "edit_context_ambiguous", outcome: tools.OutcomeNotExecuted, want: "does not occur exactly once"},
 	} {
-		got := editOutcomeMessage(tools.Result{ErrorCode: test.code}, test.outcome)
+		got := editOutcomeMessage(tools.Result{ErrorCode: test.code, WarningCode: test.warning}, test.outcome)
 		if !strings.Contains(got, test.want) {
 			t.Errorf("editOutcomeMessage(%q, %q) = %q, want substring %q", test.code, test.outcome, got, test.want)
 		}
@@ -211,13 +212,14 @@ func TestEditOutcomeMessageIncludesHostWarningAndRefusalReason(t *testing.T) {
 
 func TestProviderEditActivityReportsHostWarningAndRefusals(t *testing.T) {
 	for _, test := range []struct {
-		name, oldText, resultCode, resultContent, wantMessage, wantProvider string
-		choice                                                              permissions.ApprovalChoice
-		outcome                                                             tools.Outcome
+		name, oldText, resultCode, resultWarning, resultContent, wantMessage, wantProvider string
+		choice                                                                             permissions.ApprovalChoice
+		outcome                                                                            tools.Outcome
 	}{
-		{name: "post-write path drift", oldText: "before", choice: permissions.ApprovalOnce, outcome: tools.OutcomeSucceeded, resultCode: "rewrite_post_write_name_unconfirmed", resultContent: "host warning", wantMessage: "approved file name could not be confirmed", wantProvider: "host warning"},
+		{name: "post-write path drift", oldText: "before", choice: permissions.ApprovalOnce, outcome: tools.OutcomeSucceeded, resultWarning: "rewrite_post_write_name_unconfirmed", resultContent: "host warning", wantMessage: "did not confirm the approved file name", wantProvider: "host warning"},
 		{name: "denied", oldText: "before", choice: permissions.ApprovalDeny, outcome: tools.OutcomeNotExecuted, wantMessage: "approval was denied", wantProvider: "approval was denied"},
-		{name: "ambiguous context", oldText: "aba", choice: permissions.ApprovalOnce, outcome: tools.OutcomeNotExecuted, wantMessage: "matches more than one position", wantProvider: "matches more than one position"},
+		{name: "ambiguous context", oldText: "aba", choice: permissions.ApprovalOnce, outcome: tools.OutcomeNotExecuted, wantMessage: "does not occur exactly once", wantProvider: "does not occur exactly once"},
+		{name: "absent context", oldText: "missing", choice: permissions.ApprovalOnce, outcome: tools.OutcomeNotExecuted, wantMessage: "does not occur exactly once", wantProvider: "does not occur exactly once"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			registry := tools.NewRegistry()
@@ -230,10 +232,10 @@ func TestProviderEditActivityReportsHostWarningAndRefusals(t *testing.T) {
 				return test.choice, "", nil
 			})
 			r.readAdmission = rewriteApprovalTestHost{execute: func(context.Context, *ApprovedRewritePrototype) (tools.Result, error) {
-				if test.resultCode == "" {
+				if test.resultCode == "" && test.resultWarning == "" {
 					t.Fatal("edit reached host without approval or with ambiguous context")
 				}
-				return tools.Result{Outcome: test.outcome, ErrorCode: test.resultCode, Content: []tools.Content{{Kind: tools.ContentText, Text: test.resultContent}}}, nil
+				return tools.Result{Outcome: test.outcome, ErrorCode: test.resultCode, WarningCode: test.resultWarning, Content: []tools.Content{{Kind: tools.ContentText, Text: test.resultContent}}}, nil
 			}}
 			base := "before"
 			if test.name == "ambiguous context" {
@@ -289,10 +291,10 @@ func TestRewritePrototypeChatCancelAfterRelease(t *testing.T) {
 				if !errors.Is(ctx.Err(), context.Canceled) {
 					t.Fatal("chat cancellation did not reach the released rewrite")
 				}
-				return tools.Result{Outcome: outcome, Content: []tools.Content{{Kind: tools.ContentText, Text: "stale detail"}}}, ctx.Err()
+				return tools.Result{Outcome: outcome, WarningCode: "rewrite_post_write_name_unconfirmed", Content: []tools.Content{{Kind: tools.ContentText, Text: "stale detail"}}}, ctx.Err()
 			}}
 			result, err := r.runApprovedFileEdit(ctx, "conversation", "turn", "edit", "read-call", "provider", "before", "after")
-			if !errors.Is(err, context.Canceled) || result.Outcome != outcome || len(result.Content) != 0 {
+			if !errors.Is(err, context.Canceled) || result.Outcome != outcome || len(result.Content) != 0 || result.WarningCode != "rewrite_post_write_name_unconfirmed" {
 				t.Fatalf("canceled result = %+v, %v", result, err)
 			}
 			if _, err := r.runApprovedFileEdit(context.Background(), "conversation", "turn", "edit-again", "read-call", "provider", "before", "after"); !errors.Is(err, errReadAuthorityInvalid) || releases != 1 {

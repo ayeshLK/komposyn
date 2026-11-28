@@ -1327,7 +1327,7 @@ func (r *toolRuntime) executeOne(ctx context.Context, conversationID, turnID str
 func editOutcomeMessage(result tools.Result, outcome tools.Outcome) string {
 	switch result.ErrorCode {
 	case "edit_context_ambiguous":
-		return "Edit was not executed: the selected text matches more than one position in the approved read."
+		return "Edit was not executed: the selected text does not occur exactly once in the approved read."
 	case "edit_denied":
 		return "Edit was not executed because approval was denied."
 	case "edit_read_required":
@@ -1338,8 +1338,9 @@ func editOutcomeMessage(result tools.Result, outcome tools.Outcome) string {
 		return "Edit conflict: the approved file or its contents changed before the write. Read the file again and propose a new edit."
 	case "rewrite_metadata_unverified":
 		return "Edit was not executed because the file metadata is outside the supported profile."
-	case "rewrite_post_write_name_unconfirmed":
-		return toolOutcomeMessage(outcome) + " The write was attempted, but the approved file name could not be confirmed afterward. Inspect the file before relying on its path."
+	}
+	if result.WarningCode == "rewrite_post_write_name_unconfirmed" {
+		return toolOutcomeMessage(outcome) + " The released edit operation did not confirm the approved file name. Inspect the file path before relying on it."
 	}
 	return toolOutcomeMessage(outcome)
 }
