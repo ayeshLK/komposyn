@@ -361,8 +361,38 @@ type publicationProvider struct {
 	target          string
 	toolID          tools.ID
 	callArguments   json.RawMessage
+	editAfterRead   bool
+	editNewText     string
 	responseStarted chan struct{}
 	releaseResponse chan struct{}
+}
+
+type editablePublicationHost struct {
+	*publicationHost
+	target  string
+	base    string
+	content string
+	effects int
+}
+
+func (h *editablePublicationHost) AdmitFilesystemRead(ctx context.Context, invocation tools.Invocation, destination string) (FilesystemReadAdmission, error) {
+	admission, err := h.publicationHost.AdmitFilesystemRead(ctx, invocation, destination)
+	if err == nil {
+		admission.RewriteRevision = "observed-revision"
+	}
+	return admission, err
+}
+
+func (h *editablePublicationHost) ExecuteApprovedRewritePrototype(_ context.Context, approved *ApprovedRewritePrototype) (tools.Result, error) {
+	input, release, err := approved.Claim()
+	if err != nil {
+		return tools.Result{Outcome: tools.OutcomeNotExecuted}, err
+	}
+	if input.Target != h.target || string(input.Base) != h.base || string(input.Content) != h.content {
+		return tools.Result{Outcome: tools.OutcomeNotExecuted}, errors.New("wrong approved edit input")
+	}
+	err = release(func() error { h.effects++; return nil })
+	return tools.Result{Outcome: tools.OutcomeSucceeded}, err
 }
 
 func (p *publicationProvider) RouteCapabilities(method provider.AuthMethod) provider.RouteCapabilities {
@@ -400,6 +430,26 @@ func (p *publicationProvider) StreamChat(ctx context.Context, request provider.C
 		}
 		raw := json.RawMessage(`{"type":"function_call","id":"item-` + string(toolID) + `","call_id":"` + callID + `","name":"` + string(toolID) + `","arguments":` + string(nativeArgs) + `,"status":"completed"}`)
 		return provider.Result{RequestID: request.RequestID, ModelID: request.ModelID, Outcome: provider.OutcomeCompleted, Completion: provider.CompletionToolCalls, Text: "Inspecting.", Native: []json.RawMessage{raw}, ToolCalls: []provider.ToolCall{{CallID: callID, ToolID: toolID, Arguments: args}}}, nil
+	}
+	if p.editAfterRead && call == 2 {
+		readCallID := ""
+		for _, message := range request.Messages {
+			if message.Role == provider.RoleTool && message.ToolResult != nil {
+				var result struct {
+					ReadCallID string `json:"read_call_id"`
+				}
+				if err := json.Unmarshal([]byte(message.ToolResult.Content), &result); err == nil && result.ReadCallID != "" {
+					readCallID = result.ReadCallID
+				}
+			}
+		}
+		if readCallID == "" {
+			return provider.Result{RequestID: request.RequestID, ModelID: request.ModelID, Outcome: provider.OutcomeUnsupported}, errors.New("provider did not receive read_call_id")
+		}
+		args, _ := json.Marshal(tools.EditFileInput{ReadCallID: readCallID, OldText: "original contents", NewText: p.editNewText})
+		nativeArgs, _ := json.Marshal(string(args))
+		raw := json.RawMessage(`{"type":"function_call","id":"item-edit","call_id":"edit-call","name":"apply_patch","arguments":` + string(nativeArgs) + `,"status":"completed"}`)
+		return provider.Result{RequestID: request.RequestID, ModelID: request.ModelID, Outcome: provider.OutcomeCompleted, Completion: provider.CompletionToolCalls, Text: "Proposing edit.", Native: []json.RawMessage{raw}, ToolCalls: []provider.ToolCall{{CallID: "edit-call", ToolID: tools.CreateFileID, Arguments: args}}}, nil
 	}
 	if p.blockResponse {
 		close(p.responseStarted)
@@ -1538,5 +1588,54 @@ func TestStage5OversizedEncodedReadIsWithheldWithoutPartialDisclosure(t *testing
 	}
 	if chat.historySensitive || len(chat.toolRuntime.readContinuations) != 0 {
 		t.Fatal("withheld oversized content created replay authority")
+	}
+}
+
+func TestProviderCopiesPublishedReadIDIntoApprovedEdit(t *testing.T) {
+	const original = "original contents"
+	const updated = "edited contents"
+	fp := &publicationProvider{fakeProvider: &fakeProvider{id: provider.OpenAI}, target: publicationTarget(t, "notes.txt"), editAfterRead: true, editNewText: updated}
+	providers, err := model.NewRegistry(fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseHost := &publicationHost{content: []byte(original), root: filepath.Dir(fp.target), target: fp.target}
+	host := &editablePublicationHost{publicationHost: baseHost, target: fp.target, base: original, content: updated}
+	var approvals []permissions.PendingApproval
+	approval := ToolApprovalFunc(func(_ context.Context, pending permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+		approvals = append(approvals, pending)
+		return permissions.ApprovalOnce, "", nil
+	})
+	config := publicationReadRuntimeConfig(approval, baseHost)
+	config.ReadAdmission = host
+	config.RootHost = host
+	config.EnableFilesystemEditing = true
+	if err := config.Registry.Register(createFileTool{}); err != nil {
+		t.Fatal(err)
+	}
+	chat := NewChatWithToolRuntime(providers, auth.Store{Path: filepath.Join(t.TempDir(), "auth.json")}, nil, config)
+	if err := chat.AddProfile(context.Background(), "profile", string(provider.OpenAI), "Fixture", "synthetic-only", nil); err != nil {
+		t.Fatal(err)
+	}
+	selectFirst(t, chat)
+	selectPublicationRoot(t, chat, baseHost, filepath.Dir(fp.target))
+	t.Cleanup(chat.Close)
+	turn, err := chat.Send(context.Background(), "read and edit the file", nil)
+	if err != nil || turn.Outcome != provider.OutcomeCompleted {
+		t.Fatalf("turn=%+v err=%v", turn, err)
+	}
+	requests := fp.captured()
+	if len(requests) != 3 {
+		t.Fatalf("provider requests=%d, want read, edit proposal, and final response", len(requests))
+	}
+	if len(approvals) != 2 {
+		t.Fatalf("approval requests=%d, want read approval and edit approval", len(approvals))
+	}
+	editApproval := approvals[1].Request
+	if editApproval.Destination == "" || editApproval.Destination != approvals[0].Request.Destination || !strings.HasPrefix(editApproval.Destination, "openai/model-a/profile/") || len(editApproval.Requirements) != 2 || editApproval.Requirements[1].Resource == nil || editApproval.Requirements[1].Resource.Target != fp.target || !strings.Contains(editApproval.Requirements[0].Description, `- "original contents"`) || !strings.Contains(editApproval.Requirements[0].Description, `+ "edited contents"`) {
+		t.Fatalf("edit approval did not show exact destination, target, and complete diff: %+v", editApproval)
+	}
+	if host.effects != 1 {
+		t.Fatalf("approved edit effects=%d, want 1", host.effects)
 	}
 }
