@@ -236,7 +236,7 @@ original and complete replacement must be valid UTF-8 text without NUL bytes
 and at most 64 KiB. Bare carriage returns, mixed LF/CRLF endings, and changing
 between LF and CRLF when both versions contain line endings are rejected
 before approval. On Linux, the target must be an effective-user-owned,
-single-link regular file without setuid, setgid, or sticky bits. The worker
+single-link regular file without setuid, setgid, or sticky bits. The host
 must verify that each selected security extended attribute
 (`security.capability`, `security.ima`, and `security.evm`) is absent; present
 attributes or lookup errors refuse editing. Append-only, immutable, or verity
