@@ -4,6 +4,27 @@ All notable changes to KompoSyn are documented in this file. Release entries
 are prepared from Conventional Commits by Release Please and reviewed before
 publication.
 
+## [0.18.0](https://github.com/ayeshLK/komposyn/compare/v0.17.0...v0.18.0) (2026-11-29)
+
+
+### Features
+
+* **harness:** add approved bounded content search ([#332](https://github.com/ayeshLK/komposyn/issues/332)) ([ac1893a](https://github.com/ayeshLK/komposyn/commit/ac1893a78dfc7528027537ba3baa700415f45674))
+* **harness:** add approved in-place file edits ([#367](https://github.com/ayeshLK/komposyn/issues/367)) ([20a5b9d](https://github.com/ayeshLK/komposyn/commit/20a5b9d816efdbc85acd3b8618034b2e4d8f3505))
+* **harness:** enable approved directory listing ([#324](https://github.com/ayeshLK/komposyn/issues/324)) ([a9024de](https://github.com/ayeshLK/komposyn/commit/a9024de461680bce1cac95de2d7c053c32da3abd))
+* **harness:** enable bounded creation on supported profile ([#359](https://github.com/ayeshLK/komposyn/issues/359)) ([32ae327](https://github.com/ayeshLK/komposyn/commit/32ae327bd44e4581fbf65933f7f5b02afb9ad67c))
+* **harness:** enable search on measured ext4 profile ([#334](https://github.com/ayeshLK/komposyn/issues/334)) ([ed53e9e](https://github.com/ayeshLK/komposyn/commit/ed53e9e2e59a8d5a404ab284f83a2687e9420aff))
+* **harness:** prototype bounded one-file creation ([#346](https://github.com/ayeshLK/komposyn/issues/346)) ([84c7289](https://github.com/ayeshLK/komposyn/commit/84c728998347a767325ddfa80962cb37deb03a75))
+* **harness:** stage filesystem discovery and patch workflow ([#323](https://github.com/ayeshLK/komposyn/issues/323)) ([ab202f9](https://github.com/ayeshLK/komposyn/commit/ab202f9fe9fb4f6f1b4b867e55d7cf86221214ab))
+* **sandbox:** add gated creation owner profile snapshot ([#352](https://github.com/ayeshLK/komposyn/issues/352)) ([2fbf37d](https://github.com/ayeshLK/komposyn/commit/2fbf37db588971e018ee6537d458c1f643953910))
+* **sandbox:** enforce fixed startup creation scope ([#353](https://github.com/ayeshLK/komposyn/issues/353)) ([4ce3752](https://github.com/ayeshLK/komposyn/commit/4ce37526818a71276c08bfd665e2878100020e60))
+
+
+### Bug Fixes
+
+* **auth:** add context to Windows store errors ([#314](https://github.com/ayeshLK/komposyn/issues/314)) ([f37f953](https://github.com/ayeshLK/komposyn/commit/f37f9534bd37bc3c707657cde716ad34a5e5cce5))
+* **harness:** distinguish search policy refusal from cleanup uncertainty ([#333](https://github.com/ayeshLK/komposyn/issues/333)) ([686316f](https://github.com/ayeshLK/komposyn/commit/686316f1243bf7d25972d0457ee5b4da8f83b6c8))
+
 ## [0.17.0](https://github.com/ayeshLK/komposyn/compare/v0.16.0...v0.17.0) (2026-11-13)
 
 
