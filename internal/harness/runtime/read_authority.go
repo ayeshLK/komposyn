@@ -18,6 +18,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"path/filepath"
 	"sort"
 	"time"
 	"unicode/utf8"
@@ -966,7 +967,16 @@ func (r *toolRuntime) canRetainRewritePrototypeRead(capture privateReadCaptureRe
 	if scope.State != "identity-retained" || scope.StartupDirectory == "" {
 		return false
 	}
-	return !targetOutsideWorkingDirectory(scope.StartupDirectory, capture.target)
+	return !targetOutsideFixedEditScope(scope.StartupDirectory, capture.target)
+}
+
+func targetOutsideFixedEditScope(root, target string) bool {
+	canonicalRoot, rootErr := filepath.EvalSymlinks(root)
+	canonicalParent, parentErr := filepath.EvalSymlinks(filepath.Dir(target))
+	if rootErr == nil && parentErr == nil {
+		return targetOutsideWorkingDirectory(canonicalRoot, filepath.Join(canonicalParent, filepath.Base(target)))
+	}
+	return targetOutsideWorkingDirectory(root, target)
 }
 
 func mergeReadTransitions(transitions []readGrantTransition) ([]readGrantTransition, bool) {
