@@ -42,10 +42,10 @@ unknown content. These capabilities are in source on current `master`; a
 published binary includes them only if built from a release containing the
 corresponding changes. As checked on 2026-11-29, the latest published release
 is v0.17.0, which predates listing, search, creation, and editing; v0.18.0 is
-planned but not yet published. These milestones do not establish a general
-harness runtime or plugin API. See the
-[capability availability guide](harness/capability-availability.md) and the
-accepted [editing boundary](adr/0010-propose-approved-entry-replacement-for-file-editing.md).
+planned but not yet published. The [#322 edit closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157)
+records native acceptance for the bounded edit profile. These milestones do
+not establish a general harness runtime or plugin API. See the
+[capability availability guide](harness/capability-availability.md).
 Process, web, and image tools remain unavailable.
 
 ```mermaid

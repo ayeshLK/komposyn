@@ -40,9 +40,9 @@ Image support requires its own content-format evidence.
 
 | Provider route | Inventory | Capability evidence | Status and remaining work |
 |---|---|---|---|
-| OpenAI API key | Implemented; listed by `openai.Plugin.AuthMethods` | Responses tool declaration, tool-call parsing, native continuation, and protocol tests in `plugins/model-provider/openai/` | Supported for `update_plan` and `request_user_input`; `read_file` is conditional on host prerequisites below. Continue live provider validation. |
-| OpenAI ChatGPT OAuth (SIWC) | Implemented; listed by `openai.Plugin.AuthMethods` | Route-level `RouteCapabilities(AuthOAuth)` enables client tools based on the documented SIWC protocol; the account-specific model catalog controls which model can be selected. Fixtures cover declaration, streamed calls, result correlation, and continuation. Operator-reported live plan/input, exact-file read, cancellation, and denial results for public model `gpt-6-sol` are recorded in the [protocol assessment](openai-chatgpt-oauth-tool-protocol.md). | Any model returned in the selected profile's catalog may use the documented OAuth tool protocol; the live evidence covers one account and model, so other account/model combinations are not live-verified. The reported exact-file allow and deny used trusted root-owned Bubblewrap 0.9.0; no fallback was observed. Evidence remains limited to one account, model, and host. |
-| Anthropic API key | Implemented; listed by `anthropic.Plugin.AuthMethods` | Messages tool declaration, `tool_use` parsing, result continuation, and protocol tests in `plugins/model-provider/anthropic/` | Supported for `update_plan` and `request_user_input`; `read_file` is conditional on host prerequisites below. Continue live provider validation. |
+| OpenAI API key | Implemented; listed by `openai.Plugin.AuthMethods` | Responses tool declaration, tool-call parsing, native continuation, and protocol tests in `plugins/model-provider/openai/` | Supports `update_plan` and `request_user_input`; filesystem tools are conditional on the [capability matrix](#capability-matrix) host gates. Continue live provider validation. |
+| OpenAI ChatGPT OAuth (SIWC) | Implemented; listed by `openai.Plugin.AuthMethods` | Route-level `RouteCapabilities(AuthOAuth)` enables client tools based on the documented SIWC protocol; the account-specific model catalog controls which model can be selected. Fixtures cover declaration, streamed calls, result correlation, and continuation. Operator-reported live plan/input, exact-file read, cancellation, and denial results for public model `gpt-6-sol` are recorded in the [protocol assessment](openai-chatgpt-oauth-tool-protocol.md). | Catalog-listed models may use the documented OAuth tool protocol. Filesystem tools follow the [capability matrix](#capability-matrix) host gates; live evidence covers one account and model only. The reported exact-file allow and deny used trusted root-owned Bubblewrap 0.9.0; no fallback was observed. |
+| Anthropic API key | Implemented; listed by `anthropic.Plugin.AuthMethods` | Messages tool declaration, `tool_use` parsing, result continuation, and protocol tests in `plugins/model-provider/anthropic/` | Supports `update_plan` and `request_user_input`; filesystem tools are conditional on the [capability matrix](#capability-matrix) host gates. Continue live provider validation. |
 | Anthropic subscription / OAuth | No authentication integration or selectable route exists in the bundled adapter; `AuthMethods` returns only `AuthAPIKey` | No adapter or route evidence | Unimplemented. Do not create or imply a selectable profile. No claim is made that Anthropic prohibits such integration. |
 
 The app only offers authentication methods returned by the registered provider.
@@ -53,10 +53,12 @@ Anthropic subscription remains an absent integration.
 ## Capability matrix
 
 Older “two conversation tools” descriptions refer specifically to
-`update_plan` and `request_user_input`. The later conditional Linux
-`read_file` milestone adds a third capability under separate host and
-approval prerequisites; it does not broaden those two tools or grant general
-filesystem access.
+`update_plan` and `request_user_input`. Filesystem tools are separately
+registered only when their host prerequisites pass. The runtime snapshot
+reports read, creation, and edit availability separately; `list_files` and
+`search_files` have their own registration gates. The matrix below gives each
+capability's route and host conditions; registration does not grant general
+filesystem access or bypass per-operation approval.
 
 | Capability | OpenAI API key | OpenAI ChatGPT OAuth | Anthropic API key | Anthropic subscription / OAuth |
 |---|---|---|---|---|
@@ -229,6 +231,15 @@ binding, a supported client-tool route, and current owner-coverage, scope,
 policy, service, and cleanup checks. Registration is not authorization; these
 checks are repeated during the operation.
 
+An approved complete read does not guarantee edit eligibility. Both the
+original and replacement must be valid UTF-8 text without NUL bytes and at
+most 64 KiB. On Linux, the target must be an effective-user-owned, single-link
+regular file without setuid, setgid, or sticky bits. Editing is also refused
+when selected security extended attributes (`security.capability`,
+`security.ima`, or `security.evm`) are present, or append-only, immutable, or
+verity filesystem attributes are set or cannot be verified. These checks are
+in addition to the host, scope, and approval gates above.
+
 If the target is missing, renamed, replaced, or changed at the final check, the
 edit is refused and needs a fresh approved read and proposal. A released
 in-place write interrupted by cancellation or another failure can leave
@@ -260,9 +271,10 @@ and [native acceptance record](issue-321-native-acceptance.md#shipping-compositi
 
 ## Runtime and UI reasons
 
-The runtime snapshot carries availability for all three capabilities through
-the UI client contract. Reasons distinguish an unknown or unsupported provider
-route from missing host backend, missing authorization/enforcement composition,
+The runtime snapshot carries read, creation, and edit availability separately,
+alongside the two conversation tools, through the UI client contract. Reasons
+distinguish an unknown or unsupported provider route from missing host backend,
+missing authorization/enforcement composition,
 and a capability not registered in the current build. A route that supports
 tool protocol is not thereby authorized to execute tools. The compact header
 shows a concise availability reason, and `/help` shows the full sanitized

@@ -704,9 +704,10 @@ PR #359 later delivered creation in source for its documented profile. Editing
 was unavailable under #322 when this research was recorded. PR #367 later
 implemented and natively accepted the bounded in-place path on its documented
 profile; current-source eligibility remains profile-gated, and tagged binaries
-require a release containing the merge. The [editing-boundary ADR](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
-supersedes ADR-0007's exact-object and strict revision-at-effect requirements;
-it selects no mechanism or enablement. The decision records are [accepted
+require a release containing the merge. See the current [#322 edit closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157)
+for implementation and native acceptance. The [editing-boundary ADR](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
+records the earlier design boundary and supersedes ADR-0007's exact-object and
+strict revision-at-effect requirements; it selects no mechanism or enablement. The decision records are [accepted
 ADR-0006](../adr/0006-proposed-negative-closeout-for-tested-file-creation-candidates.md)
 and [ADR-0007](../adr/0007-proposed-exact-revision-bound-file-editing-contract.md).
 

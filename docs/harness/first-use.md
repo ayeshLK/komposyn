@@ -193,25 +193,40 @@ then launch KompoSyn from that directory. `/cd` changes relative path lookup;
 it does not change the fixed startup mutation scope.
 
 ```sh
-trial_dir="$(mktemp -d /path/on/local-ext4/komposyn-edit-trial.XXXXXX)"
-cd "$trial_dir"
-printf 'status: before\nowner: synthetic\n' > edit-trial.txt
-komposyn
+trial_dir="$(mktemp -d /path/on/local-ext4/komposyn-edit-trial.XXXXXX)" &&
+cd "$trial_dir" &&
+printf 'status: before\nowner: synthetic\n' > edit-trial.txt &&
+/tmp/komposyn
 ```
 
 Replace `/path/on/local-ext4` with a directory on the eligible ext4 filesystem.
-Do not put credentials or real project data in this fixture. First ask the
-model to read `edit-trial.txt` with `read_file`. Inspect the **Read target**,
+The chained setup prevents a failed `mktemp` or `cd` from writing the fixture
+in another directory. Step 1's source-build command creates `/tmp/komposyn`;
+for a compatible installed release, replace the final command with
+`komposyn`. Start a fresh process, choose the provider and model with `/model`,
+then ask it to read `edit-trial.txt` with `read_file`. Do not put credentials
+or real project data in this fixture. Inspect the **Read target**,
 **Read approval**, and **Provider destination**, then choose **Allow once**.
 The read and edit must use the same conversation and provider destination.
 
 After the approved read result is available, ask: “Use `apply_patch` to change
 only `status: before` to `status: after` in the file I just approved. Do not
-create a file.” At the next approval, inspect the exact target and complete
-diff, including the unchanged `owner: synthetic` line, and check the provider
-destination. Choose **Allow once** only if the proposal matches. The host
-requires `old_text` to match at exactly one offset in the approved read; the
-provider does not choose a path or provide the base bytes.
+create a file.” For this fixture, the approval should identify the actual
+`edit-trial.txt` target and show this complete diff (with the selected provider,
+model, and profile in place of its placeholder):
+
+```text
+Edit "<trial_dir>/edit-trial.txt" for "<provider/model/profile>" (32 → 31 bytes). Complete diff:
+- "status: before\n"
+- "owner: synthetic\n"
++ "status: after\n"
++ "owner: synthetic\n"
+```
+
+Check the exact target, full diff, and provider destination, then choose
+**Allow once** only if the proposal matches. The host requires `old_text` to
+match at exactly one offset in the approved read; the provider does not choose
+a path or provide the base bytes.
 
 Verify the result locally from the disposable directory, for example in a
 second terminal:

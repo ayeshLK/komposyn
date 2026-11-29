@@ -126,8 +126,8 @@ experimental and role-specific, with implementations explicitly bundled in
 the executable. General third-party plugin loading, a universal plugin API,
 and a marketplace are proposed direction, not current features. See the
 [capability availability guide](docs/harness/capability-availability.md) for
-route and host conditions. The accepted [editing boundary](docs/adr/0010-propose-approved-entry-replacement-for-file-editing.md)
-is implemented by merged PR #367 for its bounded profile.
+route and host conditions. The [#322 edit closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157)
+records the bounded implementation and native acceptance added by merged PR #367.
 
 ## Token Logger
 
