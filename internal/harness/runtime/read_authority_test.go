@@ -19,9 +19,11 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ayeshLK/komposyn/internal/harness/permissions"
+	provider "github.com/ayeshLK/komposyn/plugins/model-provider"
 	"github.com/ayeshLK/komposyn/plugins/tools"
 )
 
@@ -67,6 +69,212 @@ func approveAndConsumeSyntheticRead(t *testing.T, runtime *toolRuntime, invocati
 
 func syntheticAuthorityRuntime() *toolRuntime {
 	return newToolRuntime(ToolRuntimeConfig{Registry: tools.NewRegistry(), Grants: permissions.NewMemoryStore()})
+}
+
+func TestPublishedReadResultCarriesOnlyRetainedEditReceipt(t *testing.T) {
+	runtime := syntheticAuthorityRuntime()
+	t.Cleanup(runtime.invalidateReadAuthority)
+	runtime.filesystemEditingEnabled = true
+	callID := "read-call-from-provider"
+	handle := installSyntheticPublishedRead(t, runtime, callID, "approved contents")
+	result := provider.ToolResult{CallID: callID, Content: `{"outcome":"succeeded","truncated":false,"content":"withheld"}`}
+	messages := []provider.Message{{Role: provider.RoleTool, ToolResult: &result}}
+	maxBytes := 2048
+	out, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", messages, messages, map[string]*PrivateReadCapture{callID: handle}, map[string]int{callID: maxBytes})
+	if !ok {
+		t.Fatal("approved complete read was not published")
+	}
+	var got struct {
+		Outcome    string `json:"outcome"`
+		Truncated  bool   `json:"truncated"`
+		Content    string `json:"content"`
+		ReadCallID string `json:"read_call_id"`
+	}
+	if err := json.Unmarshal([]byte(out[0].ToolResult.Content), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != "approved contents" || got.ReadCallID != callID || got.Outcome != string(tools.OutcomeSucceeded) || got.Truncated {
+		t.Fatalf("published read result = %+v", got)
+	}
+	if runtime.rewritePrototypeRead.callID != callID {
+		t.Fatalf("receipt retained for %q, want %q", runtime.rewritePrototypeRead.callID, callID)
+	}
+}
+
+func TestPublishedReadBatchEmitsIDOnlyForLastEligibleRead(t *testing.T) {
+	runtime := syntheticAuthorityRuntime()
+	runtime.filesystemEditingEnabled = true
+	t.Cleanup(runtime.invalidateReadAuthority)
+	first := installSyntheticPublishedRead(t, runtime, "read-first", "first contents")
+	last := installSyntheticPublishedRead(t, runtime, "read-last", "last contents")
+	firstResult := provider.ToolResult{CallID: "read-first", Content: "pending"}
+	lastResult := provider.ToolResult{CallID: "read-last", Content: "pending"}
+	messages := []provider.Message{{Role: provider.RoleTool, ToolResult: &firstResult}, {Role: provider.RoleTool, ToolResult: &lastResult}}
+	budgets := map[string]int{"read-first": 2048, "read-last": 2048}
+	out, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", messages, messages, map[string]*PrivateReadCapture{"read-first": first, "read-last": last}, budgets)
+	if !ok {
+		t.Fatal("approved read batch was not published")
+	}
+	for index, wantID := range []string{"", "read-last"} {
+		var got struct {
+			Content    string `json:"content"`
+			ReadCallID string `json:"read_call_id"`
+		}
+		if err := json.Unmarshal([]byte(out[index].ToolResult.Content), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.ReadCallID != wantID || got.Content != []string{"first contents", "last contents"}[index] {
+			t.Fatalf("result %d = %+v; want ID %q and complete content", index, got, wantID)
+		}
+	}
+	if runtime.rewritePrototypeRead.callID != "read-last" {
+		t.Fatalf("batch retained %q, want last eligible call ID", runtime.rewritePrototypeRead.callID)
+	}
+}
+
+func TestPublishedReadIDBudgetFallbackKeepsFullContent(t *testing.T) {
+	runtime := syntheticAuthorityRuntime()
+	runtime.filesystemEditingEnabled = true
+	t.Cleanup(runtime.invalidateReadAuthority)
+	callID := "large-content-read-call"
+	contents := strings.Repeat("x", 180)
+	handle := installSyntheticPublishedRead(t, runtime, callID, contents)
+	result := provider.ToolResult{CallID: callID, Content: "pending"}
+	messages := []provider.Message{{Role: provider.RoleTool, ToolResult: &result}}
+	base, _, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", messages, messages, map[string]*PrivateReadCapture{callID: handle}, map[string]int{callID: len(base)})
+	if !ok {
+		t.Fatal("read whose original result fits was withheld")
+	}
+	var got struct {
+		Content    string `json:"content"`
+		ReadCallID string `json:"read_call_id"`
+	}
+	if err := json.Unmarshal([]byte(out[0].ToolResult.Content), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != contents || got.ReadCallID != "" || runtime.rewritePrototypeRead.callID != "" {
+		t.Fatalf("budget fallback = content length %d, ID %q, retained %q", len(got.Content), got.ReadCallID, runtime.rewritePrototypeRead.callID)
+	}
+}
+
+func TestPublishedReadIDTurnBudgetFallbackKeepsFullContent(t *testing.T) {
+	runtime := syntheticAuthorityRuntime()
+	runtime.filesystemEditingEnabled = true
+	t.Cleanup(runtime.invalidateReadAuthority)
+	callID := "turn-budget-read-call"
+	contents := "complete contents stay available"
+	handle := installSyntheticPublishedRead(t, runtime, callID, contents)
+	result := provider.ToolResult{CallID: callID, Content: "pending"}
+	messages := []provider.Message{{Role: provider.RoleTool, ToolResult: &result}}
+	base, _, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, MaxToolResultBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enriched, _, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, MaxToolResultBytes, callID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(enriched) > MaxToolResultBytes {
+		t.Fatal("test setup: enriched result exceeds per-call cap")
+	}
+	// This per-call budget models the remaining turn budget after the base
+	// result has been reserved; the ID fits the per-call cap but not this turn.
+	turnBudget := len(enriched) - 1
+	if turnBudget < len(base) {
+		t.Fatal("test setup: base result does not fit remaining turn budget")
+	}
+	if turnBudget >= len(enriched) {
+		t.Fatal("test setup: turn budget unexpectedly fits the ID")
+	}
+	out, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", messages, messages, map[string]*PrivateReadCapture{callID: handle}, map[string]int{callID: turnBudget})
+	if !ok {
+		t.Fatal("read whose base result fits remaining turn budget was withheld")
+	}
+	var got struct {
+		Content    string `json:"content"`
+		ReadCallID string `json:"read_call_id"`
+	}
+	if err := json.Unmarshal([]byte(out[0].ToolResult.Content), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != contents || got.ReadCallID != "" || runtime.rewritePrototypeRead.callID != "" {
+		t.Fatalf("turn-budget fallback = content %q, ID %q, retained %q", got.Content, got.ReadCallID, runtime.rewritePrototypeRead.callID)
+	}
+}
+
+func TestPublishedReadWithoutEditingReceiptKeepsContents(t *testing.T) {
+	runtime := syntheticAuthorityRuntime()
+	t.Cleanup(runtime.invalidateReadAuthority)
+	callID := "read-only-call"
+	handle := installSyntheticPublishedRead(t, runtime, callID, "discussion contents")
+	result := provider.ToolResult{CallID: callID, Content: "pending"}
+	messages := []provider.Message{{Role: provider.RoleTool, ToolResult: &result}}
+	out, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", messages, messages, map[string]*PrivateReadCapture{callID: handle}, map[string]int{callID: 2048})
+	if !ok {
+		t.Fatal("read-only result was not published")
+	}
+	var got struct {
+		Content    string `json:"content"`
+		ReadCallID string `json:"read_call_id"`
+	}
+	if err := json.Unmarshal([]byte(out[0].ToolResult.Content), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != "discussion contents" || got.ReadCallID != "" {
+		t.Fatalf("read-only result = %+v", got)
+	}
+}
+
+func TestNewlyPublishedReadSupersedesPreviousEditReceipt(t *testing.T) {
+	runtime := syntheticAuthorityRuntime()
+	runtime.filesystemEditingEnabled = true
+	t.Cleanup(runtime.invalidateReadAuthority)
+	firstID, nextID := "first-read-call", "next-read-call"
+	first := installSyntheticPublishedRead(t, runtime, firstID, "first baseline")
+	firstResult := provider.ToolResult{CallID: firstID, Content: "pending"}
+	firstMessages := []provider.Message{{Role: provider.RoleTool, ToolResult: &firstResult}}
+	if _, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", firstMessages, firstMessages, map[string]*PrivateReadCapture{firstID: first}, map[string]int{firstID: 2048}); !ok {
+		t.Fatal("first approved read was not published")
+	}
+	next := installSyntheticPublishedRead(t, runtime, nextID, "next baseline")
+	nextResult := provider.ToolResult{CallID: nextID, Content: "pending"}
+	nextMessages := []provider.Message{{Role: provider.RoleTool, ToolResult: &nextResult}}
+	if _, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", nextMessages, nextMessages, map[string]*PrivateReadCapture{nextID: next}, map[string]int{nextID: 2048}); !ok {
+		t.Fatal("next approved read was not published")
+	}
+	if runtime.rewritePrototypeRead.callID != nextID {
+		t.Fatalf("retained receipt=%q, want newly published %q", runtime.rewritePrototypeRead.callID, nextID)
+	}
+	if _, err := runtime.runApprovedFileEdit(context.Background(), "conversation", "turn", "edit", firstID, "provider/model/profile", "first baseline", "changed"); !errors.Is(err, errReadAuthorityInvalid) {
+		t.Fatalf("superseded receipt remained usable: %v", err)
+	}
+}
+
+func installSyntheticPublishedRead(t *testing.T, runtime *toolRuntime, callID, contents string) *PrivateReadCapture {
+	t.Helper()
+	target := "/tmp/target"
+	invocation := syntheticReadInvocation(t, "conversation", "turn", callID, target)
+	request, approval, consumption := approveAndConsumeSyntheticRead(t, runtime, invocation, target, "admission")
+	reference, err := runtime.issueReadExecutionReference(invocation, request, approval, consumption, runtime.readAuthorityEpochSnapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.ClaimReadExecution(reference, request.Binding, "admission"); err != nil {
+		t.Fatal(err)
+	}
+	admission := FilesystemReadAdmission{Operation: string(tools.ReadFileID), Target: target, Root: "/tmp", ConversationID: "conversation", TurnID: "turn", CallID: callID, ServiceID: "service", AdmissionBinding: "admission", Class: "ordinary", Identity: "identity", RewriteRevision: "observed-revision", RootGeneration: 1, PolicyRevision: 1, CoverageRevision: 1, Destination: "provider/model/profile"}
+	result := FilesystemReadExecutionResult{Outcome: tools.OutcomeSucceeded, Bytes: []byte(contents), ServiceID: "service", AdmissionBinding: "admission", AuthorizationBinding: request.Binding, Identity: "identity", RootGeneration: 1, PolicyRevision: 1, CoverageRevision: 1, Destination: admission.Destination, ReadStarted: true, WorkerJoined: true, CapabilitiesRetired: true}
+	runtime.readAuthorityMu.Lock()
+	handle, err := runtime.stagePrivateReadCaptureLocked(reference, admission, result)
+	runtime.readAuthorityMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return handle
 }
 
 func syntheticReadInvocation(t *testing.T, conversationID, turnID, callID, target string) tools.Invocation {
