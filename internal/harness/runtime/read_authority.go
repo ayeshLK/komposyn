@@ -837,10 +837,23 @@ func (r *toolRuntime) publishReadCapturesLocked(conversationID, destination stri
 	}
 	validated := make([]validatedCapture, 0, len(captures))
 	positions := make(map[string]int, len(captures))
+	historyResults := make(map[string]*provider.ToolResult, len(captures))
 	for index := range out {
 		item := out[index].ToolResult
 		if out[index].Role == provider.RoleTool && item != nil {
 			positions[item.CallID] = index
+		}
+	}
+	for index := range historyMessages {
+		item := historyMessages[index].ToolResult
+		if historyMessages[index].Role == provider.RoleTool && item != nil {
+			historyResults[item.CallID] = item
+		}
+	}
+	setResult := func(callID, content string) {
+		out[positions[callID]].ToolResult.Content = content
+		if result := historyResults[callID]; result != nil {
+			result.Content = content
 		}
 	}
 	allTransitions := append([]readGrantTransition(nil), continuation.transitions...)
@@ -874,12 +887,8 @@ func (r *toolRuntime) publishReadCapturesLocked(conversationID, destination stri
 		}
 		item := out[positions[callID]].ToolResult
 		item.Content, item.IsError = content, false
-		for historyIndex := range historyMessages {
-			historyResult := historyMessages[historyIndex].ToolResult
-			if historyMessages[historyIndex].Role == provider.RoleTool && historyResult != nil && historyResult.CallID == callID {
-				historyResult.Content, historyResult.IsError = content, false
-				break
-			}
+		if historyResult := historyResults[callID]; historyResult != nil {
+			historyResult.Content, historyResult.IsError = content, false
 		}
 		addedBytes += len(capture.bytes)
 		validated = append(validated, validatedCapture{handle: handle, record: capture, authorityID: authorityID, authority: authority})
@@ -894,30 +903,15 @@ func (r *toolRuntime) publishReadCapturesLocked(conversationID, destination stri
 		if !r.filesystemEditingEnabled || item.record.operation != string(tools.ReadFileID) || item.record.rewriteRevision == "" {
 			continue
 		}
-		maxBytes := budgets[item.record.callID]
-		content, truncated, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: string(item.record.bytes)}}, false, maxBytes, item.record.callID)
+		selected = index
+	}
+	if selected >= 0 {
+		item := validated[selected]
+		content, truncated, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: string(item.record.bytes)}}, false, budgets[item.record.callID], item.record.callID)
 		if err == nil && !truncated {
-			if selected >= 0 {
-				previous := validated[selected].record
-				base, _, _ := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: string(previous.bytes)}}, false, budgets[previous.callID])
-				out[positions[previous.callID]].ToolResult.Content = base
-				for historyIndex := range historyMessages {
-					historyResult := historyMessages[historyIndex].ToolResult
-					if historyMessages[historyIndex].Role == provider.RoleTool && historyResult != nil && historyResult.CallID == previous.callID {
-						historyResult.Content = base
-						break
-					}
-				}
-			}
-			selected = index
-			out[positions[item.record.callID]].ToolResult.Content = content
-			for historyIndex := range historyMessages {
-				historyResult := historyMessages[historyIndex].ToolResult
-				if historyMessages[historyIndex].Role == provider.RoleTool && historyResult != nil && historyResult.CallID == item.record.callID {
-					historyResult.Content = content
-					break
-				}
-			}
+			setResult(item.record.callID, content)
+		} else {
+			selected = -1
 		}
 	}
 	if addedBytes > maxPrivateReadBytes-continuation.payloadBytes {

@@ -132,6 +132,41 @@ func TestPublishedReadBatchEmitsIDOnlyForLastEligibleRead(t *testing.T) {
 	}
 }
 
+func TestPublishedReadBatchOmitsAllIDsWhenLastEligibleIDDoesNotFit(t *testing.T) {
+	runtime := syntheticAuthorityRuntime()
+	runtime.filesystemEditingEnabled = true
+	t.Cleanup(runtime.invalidateReadAuthority)
+	first := installSyntheticPublishedRead(t, runtime, "read-first", "first contents")
+	lastContents := strings.Repeat("x", 180)
+	last := installSyntheticPublishedRead(t, runtime, "read-last", lastContents)
+	firstResult := provider.ToolResult{CallID: "read-first", Content: "pending"}
+	lastResult := provider.ToolResult{CallID: "read-last", Content: "pending"}
+	messages := []provider.Message{{Role: provider.RoleTool, ToolResult: &firstResult}, {Role: provider.RoleTool, ToolResult: &lastResult}}
+	lastBase, _, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: lastContents}}, false, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", messages, messages, map[string]*PrivateReadCapture{"read-first": first, "read-last": last}, map[string]int{"read-first": 2048, "read-last": len(lastBase)})
+	if !ok {
+		t.Fatal("approved read batch was not published")
+	}
+	for index, wantContent := range []string{"first contents", lastContents} {
+		var got struct {
+			Content    string `json:"content"`
+			ReadCallID string `json:"read_call_id"`
+		}
+		if err := json.Unmarshal([]byte(out[index].ToolResult.Content), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Content != wantContent || got.ReadCallID != "" {
+			t.Fatalf("result %d = content length %d, ID %q; want complete content without ID", index, len(got.Content), got.ReadCallID)
+		}
+	}
+	if runtime.rewritePrototypeRead.callID != "" {
+		t.Fatalf("retained receipt %q when last eligible ID did not fit", runtime.rewritePrototypeRead.callID)
+	}
+}
+
 func TestPublishedReadIDBudgetFallbackKeepsFullContent(t *testing.T) {
 	runtime := syntheticAuthorityRuntime()
 	runtime.filesystemEditingEnabled = true

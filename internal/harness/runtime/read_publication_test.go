@@ -1594,48 +1594,67 @@ func TestStage5OversizedEncodedReadIsWithheldWithoutPartialDisclosure(t *testing
 func TestProviderCopiesPublishedReadIDIntoApprovedEdit(t *testing.T) {
 	const original = "original contents"
 	const updated = "edited contents"
-	fp := &publicationProvider{fakeProvider: &fakeProvider{id: provider.OpenAI}, target: publicationTarget(t, "notes.txt"), editAfterRead: true, editNewText: updated}
-	providers, err := model.NewRegistry(fp)
-	if err != nil {
-		t.Fatal(err)
-	}
-	baseHost := &publicationHost{content: []byte(original), root: filepath.Dir(fp.target), target: fp.target}
-	host := &editablePublicationHost{publicationHost: baseHost, target: fp.target, base: original, content: updated}
-	var approvals []permissions.PendingApproval
-	approval := ToolApprovalFunc(func(_ context.Context, pending permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
-		approvals = append(approvals, pending)
-		return permissions.ApprovalOnce, "", nil
-	})
-	config := publicationReadRuntimeConfig(approval, baseHost)
-	config.ReadAdmission = host
-	config.RootHost = host
-	config.EnableFilesystemEditing = true
-	if err := config.Registry.Register(createFileTool{}); err != nil {
-		t.Fatal(err)
-	}
-	chat := NewChatWithToolRuntime(providers, auth.Store{Path: filepath.Join(t.TempDir(), "auth.json")}, nil, config)
-	if err := chat.AddProfile(context.Background(), "profile", string(provider.OpenAI), "Fixture", "synthetic-only", nil); err != nil {
-		t.Fatal(err)
-	}
-	selectFirst(t, chat)
-	selectPublicationRoot(t, chat, baseHost, filepath.Dir(fp.target))
-	t.Cleanup(chat.Close)
-	turn, err := chat.Send(context.Background(), "read and edit the file", nil)
-	if err != nil || turn.Outcome != provider.OutcomeCompleted {
-		t.Fatalf("turn=%+v err=%v", turn, err)
-	}
-	requests := fp.captured()
-	if len(requests) != 3 {
-		t.Fatalf("provider requests=%d, want read, edit proposal, and final response", len(requests))
-	}
-	if len(approvals) != 2 {
-		t.Fatalf("approval requests=%d, want read approval and edit approval", len(approvals))
-	}
-	editApproval := approvals[1].Request
-	if editApproval.Destination == "" || editApproval.Destination != approvals[0].Request.Destination || !strings.HasPrefix(editApproval.Destination, "openai/model-a/profile/") || len(editApproval.Requirements) != 2 || editApproval.Requirements[1].Resource == nil || editApproval.Requirements[1].Resource.Target != fp.target || !strings.Contains(editApproval.Requirements[0].Description, `- "original contents"`) || !strings.Contains(editApproval.Requirements[0].Description, `+ "edited contents"`) {
-		t.Fatalf("edit approval did not show exact destination, target, and complete diff: %+v", editApproval)
-	}
-	if host.effects != 1 {
-		t.Fatalf("approved edit effects=%d, want 1", host.effects)
+	for _, providerID := range []provider.ID{provider.OpenAI, provider.Anthropic} {
+		t.Run(string(providerID), func(t *testing.T) {
+			fp := &publicationProvider{fakeProvider: &fakeProvider{id: providerID}, target: publicationTarget(t, "notes.txt"), editAfterRead: true, editNewText: updated}
+			providers, err := model.NewRegistry(fp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			baseHost := &publicationHost{content: []byte(original), root: filepath.Dir(fp.target), target: fp.target}
+			host := &editablePublicationHost{publicationHost: baseHost, target: fp.target, base: original, content: updated}
+			var approvals []permissions.PendingApproval
+			approval := ToolApprovalFunc(func(_ context.Context, pending permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+				approvals = append(approvals, pending)
+				return permissions.ApprovalOnce, "", nil
+			})
+			config := publicationReadRuntimeConfig(approval, baseHost)
+			config.ReadAdmission = host
+			config.RootHost = host
+			config.EnableFilesystemEditing = true
+			if err := config.Registry.Register(createFileTool{}); err != nil {
+				t.Fatal(err)
+			}
+			chat := NewChatWithToolRuntime(providers, auth.Store{Path: filepath.Join(t.TempDir(), "auth.json")}, nil, config)
+			if err := chat.AddProfile(context.Background(), "profile", string(providerID), "Fixture", "synthetic-only", nil); err != nil {
+				t.Fatal(err)
+			}
+			selectFirst(t, chat)
+			selectPublicationRoot(t, chat, baseHost, filepath.Dir(fp.target))
+			t.Cleanup(chat.Close)
+			turn, err := chat.Send(context.Background(), "read and edit the file", nil)
+			if err != nil || turn.Outcome != provider.OutcomeCompleted {
+				t.Fatalf("turn=%+v err=%v", turn, err)
+			}
+			requests := fp.captured()
+			if len(requests) != 3 {
+				t.Fatalf("provider requests=%d, want read, edit proposal, and final response", len(requests))
+			}
+			if len(approvals) != 2 {
+				t.Fatalf("approval requests=%d, want read approval and edit approval", len(approvals))
+			}
+			var deliveredID string
+			for _, message := range requests[1].Messages {
+				if message.Role != provider.RoleTool || message.ToolResult == nil {
+					continue
+				}
+				var result struct {
+					ReadCallID string `json:"read_call_id"`
+				}
+				if err := json.Unmarshal([]byte(message.ToolResult.Content), &result); err == nil {
+					deliveredID = result.ReadCallID
+				}
+			}
+			if deliveredID == "" || deliveredID != "read-1" {
+				t.Fatalf("provider received read_call_id=%q", deliveredID)
+			}
+			editApproval := approvals[1].Request
+			if editApproval.Destination == "" || editApproval.Destination != approvals[0].Request.Destination || !strings.HasPrefix(editApproval.Destination, string(providerID)+"/model-a/profile/") || len(editApproval.Requirements) != 2 || editApproval.Requirements[1].Resource == nil || editApproval.Requirements[1].Resource.Target != fp.target || !strings.Contains(editApproval.Requirements[0].Description, `- "original contents"`) || !strings.Contains(editApproval.Requirements[0].Description, `+ "edited contents"`) {
+				t.Fatalf("edit approval did not show exact destination, target, and complete diff: %+v", editApproval)
+			}
+			if host.effects != 1 {
+				t.Fatalf("approved edit effects=%d, want 1", host.effects)
+			}
+		})
 	}
 }
