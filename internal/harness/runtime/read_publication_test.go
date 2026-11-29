@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,6 +87,22 @@ func (h *publicationHost) FixedCreationScopeStatus() FixedCreationScopeStatus {
 type listingPublicationHost struct{ *publicationHost }
 
 func (*listingPublicationHost) DirectoryListingAvailable() bool { return true }
+
+type aggregateListingPublicationHost struct{ listingPublicationHost }
+
+func (h *aggregateListingPublicationHost) AdmitFilesystemRead(ctx context.Context, invocation tools.Invocation, destination string) (FilesystemReadAdmission, error) {
+	admission, err := h.publicationHost.AdmitFilesystemRead(ctx, invocation, destination)
+	if err != nil {
+		return FilesystemReadAdmission{}, err
+	}
+	if invocation.ToolID == tools.ReadFileID {
+		admission.RewriteRevision = "observed-revision"
+	}
+	if invocation.ToolID == tools.ListFilesID {
+		admission.Listing, err = tools.ParseListFiles(invocation.Arguments)
+	}
+	return admission, err
+}
 
 type advancedListingPublicationHost struct{ listingPublicationHost }
 
@@ -335,7 +352,11 @@ func publicationTarget(t *testing.T, name string) string {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(root, name)
+	canonicalRoot, err := CanonicalFilesystemRoot(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(canonicalRoot, name)
 }
 
 func registerPublicationReadTool(t *testing.T, chat *Chat) {
@@ -419,6 +440,16 @@ func (p *publicationProvider) StreamChat(ctx context.Context, request provider.C
 	p.seen = append(p.seen, providerMessagesText(request.Messages))
 	p.mu2.Unlock()
 	if call == 1 {
+		if len(p.toolBatch) > 0 {
+			toolCalls := append([]provider.ToolCall(nil), p.toolBatch...)
+			native := make([]json.RawMessage, 0, len(toolCalls))
+			for index, toolCall := range toolCalls {
+				arguments, _ := json.Marshal(string(toolCall.Arguments))
+				raw, _ := json.Marshal(map[string]any{"type": "function_call", "id": fmt.Sprintf("item-%d", index), "call_id": toolCall.CallID, "name": string(toolCall.ToolID), "arguments": json.RawMessage(arguments), "status": "completed"})
+				native = append(native, raw)
+			}
+			return provider.Result{RequestID: request.RequestID, ModelID: request.ModelID, Outcome: provider.OutcomeCompleted, Completion: provider.CompletionToolCalls, Text: "Reading.", Native: native, ToolCalls: toolCalls}, nil
+		}
 		toolID := p.toolID
 		if toolID == "" {
 			toolID = tools.ReadFileID
@@ -1488,6 +1519,123 @@ func TestStage5LateProviderResponseCannotReinstallRetiredContext(t *testing.T) {
 	}
 	if turn.Usage.InputTokens != 4 || turn.Usage.OutputTokens != 2 || turn.Usage.Known {
 		t.Fatalf("provider usage was lost or marked complete during retirement: %+v", turn.Usage)
+	}
+}
+
+func TestReadIDAggregateBudgetThroughScriptedChatBatch(t *testing.T) {
+	const siblingCalls = 3
+	readCallID := "budget-read"
+	root := filepath.Join(t.TempDir(), "aggregate-budget")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := CanonicalFilesystemRoot(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readContents := strings.Repeat("\x01", 1)
+	readBase, _, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: readContents}}, false, MaxToolResultBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readEnriched, _, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: readContents}}, false, MaxToolResultBytes, readCallID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idOverhead := len(readEnriched) - len(readBase)
+	baseFor := func(length int) (int, error) {
+		encoded, truncated, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: strings.Repeat("\x01", length)}}, false, MaxToolResultBytes)
+		if truncated {
+			return MaxToolResultBytes + 1, nil
+		}
+		return len(encoded), err
+	}
+	low, high := 1, 64<<10
+	for low < high {
+		mid := (low + high + 1) / 2
+		size, err := baseFor(mid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		total := (siblingCalls + 1) * size
+		if total <= MaxToolResultBytesPerTurn {
+			low = mid
+		} else {
+			high = mid - 1
+		}
+	}
+	contentLength := low
+	baseSize, err := baseFor(contentLength)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total := (siblingCalls + 1) * baseSize; total > MaxToolResultBytesPerTurn || MaxToolResultBytesPerTurn-total >= idOverhead || baseSize > MaxToolResultBytes {
+		t.Fatalf("invalid aggregate budget setup: base=%d ID=%d", baseSize, idOverhead)
+	}
+	contents := strings.Repeat("\x01", contentLength)
+	target := filepath.Join(root, "budget.txt")
+	fp := &publicationProvider{fakeProvider: &fakeProvider{id: provider.OpenAI}, target: target}
+	readArgs, _ := json.Marshal(map[string]string{"path": target})
+	fp.toolBatch = append(fp.toolBatch, provider.ToolCall{CallID: readCallID, ToolID: tools.ReadFileID, Arguments: readArgs})
+	for i := 0; i < siblingCalls; i++ {
+		args, _ := json.Marshal(tools.ListFilesInput{Path: root})
+		fp.toolBatch = append(fp.toolBatch, provider.ToolCall{CallID: fmt.Sprintf("budget-list-%d", i), ToolID: tools.ListFilesID, Arguments: args})
+	}
+	providers, err := model.NewRegistry(fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseHost := &publicationHost{content: []byte(contents), root: root, target: target}
+	host := &aggregateListingPublicationHost{listingPublicationHost: listingPublicationHost{publicationHost: baseHost}}
+	approval := ToolApprovalFunc(func(context.Context, permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+		return permissions.ApprovalOnce, "", nil
+	})
+	clarification := ToolClarificationFunc(func(context.Context, ClarificationRequest) (ClarificationResponse, error) {
+		return ClarificationResponse{}, errors.New("clarification is not part of this fixture")
+	})
+	config := BundledConversationToolRuntimeConfigWithFilesystemRead(approval, clarification, host)
+	chat := NewChatWithToolRuntime(providers, auth.Store{Path: filepath.Join(t.TempDir(), "auth.json")}, nil, config)
+	if err := chat.AddProfile(context.Background(), "profile", string(provider.OpenAI), "Fixture", "synthetic-only", nil); err != nil {
+		t.Fatal(err)
+	}
+	selectFirst(t, chat)
+	selectPublicationRoot(t, chat, baseHost, root)
+	chat.toolRuntime.filesystemEditingEnabled = true
+	t.Cleanup(chat.Close)
+	turn, err := chat.Send(context.Background(), "read and list sibling results", nil)
+	if err != nil || turn.Outcome != provider.OutcomeCompleted {
+		t.Fatalf("aggregate budget turn=%+v err=%v", turn, err)
+	}
+	requests := fp.captured()
+	if len(requests) != 2 {
+		t.Fatalf("provider requests=%d", len(requests))
+	}
+	var totalBytes, siblingResults int
+	var completeRead bool
+	for _, message := range requests[1].Messages {
+		if message.Role != provider.RoleTool || message.ToolResult == nil {
+			continue
+		}
+		totalBytes += len(message.ToolResult.Content)
+		var envelope struct {
+			Content    string `json:"content"`
+			Truncated  bool   `json:"truncated"`
+			ReadCallID string `json:"read_call_id"`
+		}
+		if err := json.Unmarshal([]byte(message.ToolResult.Content), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		if message.ToolResult.CallID == readCallID {
+			completeRead = envelope.Content == contents && !envelope.Truncated && envelope.ReadCallID == ""
+			continue
+		}
+		siblingResults++
+		if envelope.Content != contents || envelope.Truncated {
+			t.Fatalf("later sibling %s changed/truncated: content=%d truncated=%v result=%s activities=%+v", message.ToolResult.CallID, len(envelope.Content), envelope.Truncated, message.ToolResult.Content, turn.ToolActivities)
+		}
+	}
+	if !completeRead || siblingResults != siblingCalls || totalBytes > MaxToolResultBytesPerTurn {
+		t.Fatalf("provider handoff completeRead=%v siblings=%d bytes=%d", completeRead, siblingResults, totalBytes)
 	}
 }
 
