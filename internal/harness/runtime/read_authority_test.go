@@ -47,7 +47,7 @@ func approveAndConsumeSyntheticRead(t *testing.T, runtime *toolRuntime, invocati
 		t.Fatal(err)
 	}
 	pending, decision, err := runtime.coordinator.Begin(request)
-	if err != nil || len(decision.Missing) == 0 {
+	if err != nil || len(decision.Missing) == 0 || len(decision.Denied) > 0 {
 		t.Fatalf("begin synthetic approval: decision=%+v err=%v", decision, err)
 	}
 	approved, err := runtime.coordinator.Respond(pending.ID, permissions.ApprovalOnce, "")
@@ -291,7 +291,8 @@ func TestNewlyPublishedReadSupersedesPreviousEditReceipt(t *testing.T) {
 
 func installSyntheticPublishedRead(t *testing.T, runtime *toolRuntime, callID, contents string) *PrivateReadCapture {
 	t.Helper()
-	target := "/tmp/target"
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
 	invocation := syntheticReadInvocation(t, "conversation", "turn", callID, target)
 	request, approval, consumption := approveAndConsumeSyntheticRead(t, runtime, invocation, target, "admission")
 	reference, err := runtime.issueReadExecutionReference(invocation, request, approval, consumption, runtime.readAuthorityEpochSnapshot())
@@ -301,7 +302,7 @@ func installSyntheticPublishedRead(t *testing.T, runtime *toolRuntime, callID, c
 	if err := runtime.ClaimReadExecution(reference, request.Binding, "admission"); err != nil {
 		t.Fatal(err)
 	}
-	admission := FilesystemReadAdmission{Operation: string(tools.ReadFileID), Target: target, Root: "/tmp", ConversationID: "conversation", TurnID: "turn", CallID: callID, ServiceID: "service", AdmissionBinding: "admission", Class: "ordinary", Identity: "identity", RewriteRevision: "observed-revision", RootGeneration: 1, PolicyRevision: 1, CoverageRevision: 1, Destination: "provider/model/profile"}
+	admission := FilesystemReadAdmission{Operation: string(tools.ReadFileID), Target: target, Root: root, ConversationID: "conversation", TurnID: "turn", CallID: callID, ServiceID: "service", AdmissionBinding: "admission", Class: "ordinary", Identity: "identity", RewriteRevision: "observed-revision", RootGeneration: 1, PolicyRevision: 1, CoverageRevision: 1, Destination: "provider/model/profile"}
 	result := FilesystemReadExecutionResult{Outcome: tools.OutcomeSucceeded, Bytes: []byte(contents), ServiceID: "service", AdmissionBinding: "admission", AuthorizationBinding: request.Binding, Identity: "identity", RootGeneration: 1, PolicyRevision: 1, CoverageRevision: 1, Destination: admission.Destination, ReadStarted: true, WorkerJoined: true, CapabilitiesRetired: true}
 	runtime.readAuthorityMu.Lock()
 	handle, err := runtime.stagePrivateReadCaptureLocked(reference, admission, result)
