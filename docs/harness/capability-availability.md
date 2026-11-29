@@ -232,13 +232,16 @@ policy, service, and cleanup checks. Registration is not authorization; these
 checks are repeated during the operation.
 
 An approved complete read does not guarantee edit eligibility. Both the
-original and replacement must be valid UTF-8 text without NUL bytes and at
-most 64 KiB. On Linux, the target must be an effective-user-owned, single-link
-regular file without setuid, setgid, or sticky bits. Editing is also refused
-when selected security extended attributes (`security.capability`,
-`security.ima`, or `security.evm`) are present, or append-only, immutable, or
-verity filesystem attributes are set or cannot be verified. These checks are
-in addition to the host, scope, and approval gates above.
+original and complete replacement must be valid UTF-8 text without NUL bytes
+and at most 64 KiB. Bare carriage returns, mixed LF/CRLF endings, and changing
+between LF and CRLF when both versions contain line endings are rejected
+before approval. On Linux, the target must be an effective-user-owned,
+single-link regular file without setuid, setgid, or sticky bits. The worker
+must verify that each selected security extended attribute
+(`security.capability`, `security.ima`, and `security.evm`) is absent; present
+attributes or lookup errors refuse editing. Append-only, immutable, or verity
+filesystem attributes must also be verifiably clear. These checks are in
+addition to the host, scope, and approval gates above.
 
 If the target is missing, renamed, replaced, or changed at the final check, the
 edit is refused and needs a fresh approved read and proposal. A released
