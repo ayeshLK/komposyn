@@ -91,25 +91,24 @@ approval does not permit a second read. Choosing or changing the working
 directory grants no read access.
 Auth/settings protected identities remain denied;
 provider-source reads, unavailable backends, and unsupported routes remain
-unavailable. Creation remains separately gated to its measured profile. The
-candidate single-file edit flow extends `apply_patch` on that Linux amd64,
+unavailable. Creation remains separately gated to its measured profile. Merged
+PR #367 extends `apply_patch` with single-file editing on the same Linux amd64,
 local-ext4, trusted Bubblewrap descriptor-bind profile. Creation keeps its
 `{"path":"relative/file","content":"..."}` request and refuses an existing
 destination. Editing uses
 `{"read_call_id":"...","old_text":"...","new_text":"..."}`; the host
 derives target and original bytes from the complete `read_file` result approved
 in the same conversation and provider destination. The old text must match
-exactly once. The approval shows the exact target and complete diff, and one
-explicit once approval authorizes the frozen result. A missing, renamed,
-replaced, or changed target before worker release is a conflict; reread and
-propose again. The retained file is rewritten from offset zero and truncated
-to the approved length. Interruption can leave partial bytes; detected name
-changes are reported separately. There is no replay or rollback. Other
-mutations and shell remain unavailable. This candidate implementation is
-awaiting native evidence review and maintainer decision before merge. Stage 6 native evidence is
-limited to the recorded Linux amd64/Bubblewrap 0.9.0 environment; it is not
-production-provider or
-cross-platform acceptance. The launch directory is shown as the working
+exactly once. Before execution, the approval shows the exact target and
+complete diff and requires an explicit once decision. A missing, renamed,
+replaced, or changed target at the final check requires a fresh
+approved read and proposal. The retained file is rewritten in place; an
+interrupted write can leave partial or unknown content. A detected post-release
+name change is reported separately. There is no replay or rollback. Other
+mutations and shell remain unavailable. The edit acceptance passed on the
+supported Ubuntu/ext4 profile with a scripted provider, normal chat dispatch,
+and the real Bubblewrap worker; it does not establish live-provider or
+cross-platform acceptance. See the [#322 closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157). The launch directory is shown as the working
 directory and is the base for relative read requests; it does not grant read
 permission. Scoped native acceptance for outside-working-directory reads is
 complete under [issue #278](https://github.com/ayeshLK/komposyn/issues/278),
@@ -159,29 +158,30 @@ The source-level `F_SETLEASE(F_WRLCK)` candidate observations and their limits
 are recorded in the [existing-file edit feasibility study](file-lease-revision-binding-study.md).
 The scoped negative research disposition for existing-file editing was
 accepted when #320 closed on 2026-11-19 after PR #340. That closeout records
-the evidence available at that date; PR #367 proposes a separate bounded
-replacement mechanism. See the [#320 closeout record](issue-320-closeout.md).
+the evidence available at that date; PR #367 later implemented a separate
+bounded in-place edit path. See the [#320 closeout record](issue-320-closeout.md).
 Its accepted design boundary is recorded in
 [ADR-0010](../adr/0010-propose-approved-entry-replacement-for-file-editing.md).
 Creation has an accepted boundary and reviewed bounded
 stage/no-replace mechanism, and PR #359 merged the profile-gated shipping
 composition. See the [mutation deferral and resumption conditions](mutation-deferral.md).
 Discovery remains delivered in its supported profiles. The #320 disposition
-predates the mechanism proposed in PR #367. If PR #367 merges, source builds
-can register its bounded single-file edit on the documented Linux
-amd64/local-ext4/trusted-Bubblewrap profile after live checks. Tagged binaries
-include editing only when built from a release containing that merge. Issues
-#267 and #315 retain their independent criteria. The accepted [editing boundary
+predates the mechanism later implemented by PR #367. Current source builds can
+register its bounded single-file edit on Linux amd64/local ext4 with trusted
+Bubblewrap descriptor binding after live host checks. Tagged binaries include
+editing only when built from a release containing the merge. Milestone #315 is
+closed; #267 tracks broader mutation work. The accepted [editing boundary
 record](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
 supersedes only ADR-0007's exact-object and strict revision-at-effect
-requirements; it selects no mechanism or supported profile.
+requirements; PR #367 implements the accepted bounded in-place profile.
 
 The [editing mechanism proposal](editing-replacement-mechanism-proposal.md)
 compares concrete replacement primitives and specifies a candidate protocol,
 metadata/cleanup proof gaps, completion inspection and one bounded internal
-retry. It remains a design record; PR #367 implements a separately reviewed
-in-place rewrite path, whose source and tagged-binary availability follow the
-merge/release distinction above.
+retry. It remains a historical design record for the staged-replacement
+candidate; merged PR #367 instead implements the accepted bounded in-place
+rewrite path. See its implementation and native evidence in the [#322
+closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157).
 
 The [runtime file object and approved-save decision](runtime-file-object-saves.md)
 records the accepted creation boundary from merged PR #343: coordinate runtime
@@ -248,7 +248,7 @@ fixed-worker composition, and a supported client-tool route. Other architectures
 and bind modes remain unavailable. Every listing requires once approval for the
 exact directory, effective options, and provider destination. Broad reads,
 other mutations, and shell remain unavailable. Existing-file editing is
-separately conditional on PR #367's source composition and profile gates;
+separately conditional on the merged PR #367 composition and its profile gates;
 tagged binaries require a release containing the merge. Creation is a separate
 once-approved capability limited to the supported profile below.
 
@@ -418,9 +418,9 @@ above. One-file creation is separately available in merged source only on
 Linux amd64/local ext4 with trusted Bubblewrap `ro-bind-fd` and passing live
 owner, scope, policy, service and cleanup checks; tagged binary availability is
 separate. See the [creation lifecycle and evidence record](issue-321-lifecycle-acceptance.md).
-Existing-file editing is additionally registered only when the PR #367
-composition and its host/profile checks are present; tagged binary availability
-requires a release containing the merge. Process and network tools remain
+Existing-file editing is registered by the merged PR #367 composition only
+when its host/profile checks pass; tagged binaries include it only when built
+from a release containing the merge. Process and network tools remain
 unavailable. OpenAI requests set
 `store: false`; Anthropic requests use Messages. OpenAI API-key
 requests retain the configured output-token bound and encrypted reasoning
@@ -581,10 +581,12 @@ plans, grants, and activity exist only in memory. The two bundled conversation
 tools are always available on supported routes. The host-backed `read_file`,
 `list_files`, and `search_files` capabilities are conditional on their reviewed
 Linux enforcement profiles and require separate once approval per invocation.
-Search additionally requires an ext4 target directory. Creation is separately
-conditional on its measured profile and once approval; existing-file editing
-is separately conditional on the PR #367 composition and its measured profile.
-Other filesystem mutations, process, web, and image tools remain unavailable. See the
+Search additionally requires an ext4 target directory. Creation and existing-file
+editing are separately conditional on their measured profiles and once approval.
+Editing also requires a complete approved read in the same conversation and
+provider destination. Tagged binaries expose these later capabilities only if
+built from releases containing their merges. Other filesystem mutations,
+process, web, and image tools remain unavailable. See the
 [capability availability guide](capability-availability.md) for profile limits.
 
 The first keyboard event after a dialog appears is consumed to prevent a
@@ -665,10 +667,12 @@ trusted Bubblewrap profile and complete host-owned lifecycle. Search is
 restricted to the measured Linux amd64 descriptor-bind profile and ext4 target
 directories. These tools follow the approved opened-object contract; concurrent
 namespace changes mean it does not promise strict live pathname containment.
-Creation is separately available only on its measured profile. Existing-file
-editing is separately available only with the PR #367 source and profile gates;
-tagged binaries require a release containing that merge. Other filesystem
-mutations and shell remain unavailable.
+Creation and existing-file editing are separately available in source on their
+measured profiles. Editing requires Linux amd64/local ext4, trusted Bubblewrap
+descriptor binding, the fixed startup mutation scope, a supported route, and
+live owner/scope/policy/service/cleanup checks. Tagged binaries include these
+capabilities only when built from releases containing the relevant merges.
+Other filesystem mutations and shell remain unavailable.
 See the [filesystem enforcement foundation](filesystem-enforcement-foundation.md)
 and [enablement policy and evidence](filesystem-enablement-policy.md) for
 guarantees, counterexamples, protected-path policy proposals, root-selection
@@ -697,12 +701,13 @@ does not provide revision-bound edit authority. Issue #319 is closed as
 negative research; #320 is closed as scoped negative editing research. The
 creation conclusions apply to those candidates at their measured revisions;
 PR #359 later delivered creation in source for its documented profile. Editing
-was unavailable under #322 when this research was recorded. PR #367 proposes
-the first bounded source implementation; eligibility remains profile-gated,
-and tagged binaries require a release containing the merge. The
-[editing-boundary ADR](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
-supersedes ADR-0007's exact-object and strict revision-at-effect requirements;
-it selects no mechanism or enablement. The decision records are [accepted
+was unavailable under #322 when this research was recorded. PR #367 later
+implemented and natively accepted the bounded in-place path on its documented
+profile; current-source eligibility remains profile-gated, and tagged binaries
+require a release containing the merge. See the current [#322 edit closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157)
+for implementation and native acceptance. The [editing-boundary ADR](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
+records the earlier design boundary and supersedes ADR-0007's exact-object and
+strict revision-at-effect requirements; it selects no mechanism or enablement. The decision records are [accepted
 ADR-0006](../adr/0006-proposed-negative-closeout-for-tested-file-creation-candidates.md)
 and [ADR-0007](../adr/0007-proposed-exact-revision-bound-file-editing-contract.md).
 
