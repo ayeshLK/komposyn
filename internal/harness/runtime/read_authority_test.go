@@ -71,6 +71,29 @@ func syntheticAuthorityRuntime() *toolRuntime {
 	return newToolRuntime(ToolRuntimeConfig{Registry: tools.NewRegistry(), Grants: permissions.NewMemoryStore()})
 }
 
+type syntheticReadScopeHost struct{ root string }
+
+func (h *syntheticReadScopeHost) ValidateFilesystemRoot(_ context.Context, root string) (string, error) {
+	return root, nil
+}
+func (*syntheticReadScopeHost) InvalidateFilesystemRoot(context.Context, FilesystemRootTransition) error {
+	return nil
+}
+func (*syntheticReadScopeHost) BackendStatus() (bool, string) { return true, "synthetic fixture" }
+func (h *syntheticReadScopeHost) FixedCreationScopeStatus() FixedCreationScopeStatus {
+	return FixedCreationScopeStatus{StartupDirectory: h.root, State: "identity-retained"}
+}
+
+func syntheticReadScope(t *testing.T, runtime *toolRuntime) string {
+	t.Helper()
+	if host, ok := runtime.rootHost.(*syntheticReadScopeHost); ok {
+		return host.root
+	}
+	root := t.TempDir()
+	runtime.rootHost = &syntheticReadScopeHost{root: root}
+	return root
+}
+
 func TestPublishedReadResultCarriesOnlyRetainedEditReceipt(t *testing.T) {
 	runtime := syntheticAuthorityRuntime()
 	t.Cleanup(runtime.invalidateReadAuthority)
@@ -264,6 +287,39 @@ func TestPublishedReadWithoutEditingReceiptKeepsContents(t *testing.T) {
 	}
 }
 
+func TestPublishedReadOutsideFixedEditScopeKeepsCompleteContentsWithoutID(t *testing.T) {
+	runtime := syntheticAuthorityRuntime()
+	runtime.filesystemEditingEnabled = true
+	t.Cleanup(runtime.invalidateReadAuthority)
+	root := syntheticReadScope(t, runtime)
+	priorID := "in-scope-read"
+	prior := installSyntheticPublishedReadAt(t, runtime, root, priorID, "in-scope baseline")
+	priorResult := provider.ToolResult{CallID: priorID, Content: "pending"}
+	priorMessages := []provider.Message{{Role: provider.RoleTool, ToolResult: &priorResult}}
+	if _, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", priorMessages, priorMessages, map[string]*PrivateReadCapture{priorID: prior}, map[string]int{priorID: 2048}); !ok {
+		t.Fatal("in-scope read was not published")
+	}
+	callID := "outside-scope-read"
+	contents := "complete approved contents outside edit scope"
+	handle := installSyntheticPublishedReadAt(t, runtime, t.TempDir(), callID, contents)
+	result := provider.ToolResult{CallID: callID, Content: "pending"}
+	messages := []provider.Message{{Role: provider.RoleTool, ToolResult: &result}}
+	out, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", messages, messages, map[string]*PrivateReadCapture{callID: handle}, map[string]int{callID: 2048})
+	if !ok {
+		t.Fatal("approved out-of-scope read was not published")
+	}
+	var got struct {
+		Content    string `json:"content"`
+		ReadCallID string `json:"read_call_id"`
+	}
+	if err := json.Unmarshal([]byte(out[0].ToolResult.Content), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != contents || got.ReadCallID != "" || runtime.rewritePrototypeRead.callID != priorID {
+		t.Fatalf("out-of-scope publication = %+v, retained receipt %q", got, runtime.rewritePrototypeRead.callID)
+	}
+}
+
 func TestNewlyPublishedReadSupersedesPreviousEditReceipt(t *testing.T) {
 	runtime := syntheticAuthorityRuntime()
 	runtime.filesystemEditingEnabled = true
@@ -291,7 +347,11 @@ func TestNewlyPublishedReadSupersedesPreviousEditReceipt(t *testing.T) {
 
 func installSyntheticPublishedRead(t *testing.T, runtime *toolRuntime, callID, contents string) *PrivateReadCapture {
 	t.Helper()
-	root := t.TempDir()
+	return installSyntheticPublishedReadAt(t, runtime, syntheticReadScope(t, runtime), callID, contents)
+}
+
+func installSyntheticPublishedReadAt(t *testing.T, runtime *toolRuntime, root, callID, contents string) *PrivateReadCapture {
+	t.Helper()
 	target := filepath.Join(root, "target")
 	invocation := syntheticReadInvocation(t, "conversation", "turn", callID, target)
 	request, approval, consumption := approveAndConsumeSyntheticRead(t, runtime, invocation, target, "admission")

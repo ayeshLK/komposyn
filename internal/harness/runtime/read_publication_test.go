@@ -79,6 +79,9 @@ func (h *publicationHost) InvalidateFilesystemRoot(_ context.Context, transition
 	return nil
 }
 func (h *publicationHost) BackendStatus() (bool, string) { return true, "synthetic fixture" }
+func (h *publicationHost) FixedCreationScopeStatus() FixedCreationScopeStatus {
+	return FixedCreationScopeStatus{StartupDirectory: h.root, State: "identity-retained"}
+}
 
 type listingPublicationHost struct{ *publicationHost }
 
@@ -361,6 +364,7 @@ type publicationProvider struct {
 	target          string
 	toolID          tools.ID
 	callArguments   json.RawMessage
+	toolBatch       []provider.ToolCall
 	editAfterRead   bool
 	editNewText     string
 	responseStarted chan struct{}

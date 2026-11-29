@@ -900,7 +900,7 @@ func (r *toolRuntime) publishReadCapturesLocked(conversationID, destination stri
 	selected := -1
 	for index := range validated {
 		item := validated[index]
-		if !r.filesystemEditingEnabled || item.record.operation != string(tools.ReadFileID) || item.record.rewriteRevision == "" {
+		if !r.canRetainRewritePrototypeRead(item.record) {
 			continue
 		}
 		selected = index
@@ -949,6 +949,24 @@ func (r *toolRuntime) publishReadCapturesLocked(conversationID, destination stri
 	continuation.transitions = merged
 	r.readContinuations[conversationID] = continuation
 	return out, true
+}
+
+// canRetainRewritePrototypeRead decides whether a published read can be
+// offered as an edit reference. The startup-scope snapshot only narrows the
+// suggestion; the host still enforces scope and file eligibility at edit time.
+func (r *toolRuntime) canRetainRewritePrototypeRead(capture privateReadCaptureRecord) bool {
+	if r == nil || !r.filesystemEditingEnabled || capture.operation != string(tools.ReadFileID) || capture.rewriteRevision == "" {
+		return false
+	}
+	scopeHost, ok := r.rootHost.(FixedCreationScopeStatusHost)
+	if !ok {
+		return false
+	}
+	scope := scopeHost.FixedCreationScopeStatus()
+	if scope.State != "identity-retained" || scope.StartupDirectory == "" {
+		return false
+	}
+	return !targetOutsideWorkingDirectory(scope.StartupDirectory, capture.target)
 }
 
 func mergeReadTransitions(transitions []readGrantTransition) ([]readGrantTransition, bool) {
