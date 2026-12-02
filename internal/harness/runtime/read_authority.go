@@ -959,7 +959,7 @@ func (r *toolRuntime) canRetainRewritePrototypeRead(capture privateReadCaptureRe
 		return false
 	}
 	baseline := string(capture.bytes)
-	if !rewritePrototypeText(baseline, baseline) {
+	if baseline == "" || !rewritePrototypeText(baseline, baseline) {
 		return false
 	}
 	scopeHost, ok := r.rootHost.(FixedCreationScopeStatusHost)

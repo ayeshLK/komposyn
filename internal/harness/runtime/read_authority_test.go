@@ -353,6 +353,38 @@ func TestPublishedMixedLineEndingReadKeepsContentsWithoutReplacingReceipt(t *tes
 	}
 }
 
+func TestPublishedEmptyReadKeepsContentsWithoutReplacingReceipt(t *testing.T) {
+	runtime := syntheticAuthorityRuntime()
+	runtime.filesystemEditingEnabled = true
+	t.Cleanup(runtime.invalidateReadAuthority)
+	root := syntheticReadScope(t, runtime)
+	priorID := "nonempty-in-scope-read"
+	prior := installSyntheticPublishedReadAt(t, runtime, root, priorID, "valid baseline\n")
+	priorResult := provider.ToolResult{CallID: priorID, Content: "pending"}
+	priorMessages := []provider.Message{{Role: provider.RoleTool, ToolResult: &priorResult}}
+	if _, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", priorMessages, priorMessages, map[string]*PrivateReadCapture{priorID: prior}, map[string]int{priorID: 2048}); !ok {
+		t.Fatal("nonempty in-scope read was not published")
+	}
+	callID := "empty-read"
+	capture := installSyntheticPublishedReadAt(t, runtime, root, callID, "")
+	result := provider.ToolResult{CallID: callID, Content: "pending"}
+	messages := []provider.Message{{Role: provider.RoleTool, ToolResult: &result}}
+	out, ok := runtime.publishReadCapturesLocked("conversation", "provider/model/profile", messages, messages, map[string]*PrivateReadCapture{callID: capture}, map[string]int{callID: 2048})
+	if !ok {
+		t.Fatal("approved empty read was not published")
+	}
+	var got struct {
+		Content    string `json:"content"`
+		ReadCallID string `json:"read_call_id"`
+	}
+	if err := json.Unmarshal([]byte(out[0].ToolResult.Content), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != "" || got.ReadCallID != "" || runtime.rewritePrototypeRead.callID != priorID {
+		t.Fatalf("empty-read publication = %+v, retained receipt %q", got, runtime.rewritePrototypeRead.callID)
+	}
+}
+
 func TestNewlyPublishedReadSupersedesPreviousEditReceipt(t *testing.T) {
 	runtime := syntheticAuthorityRuntime()
 	runtime.filesystemEditingEnabled = true
