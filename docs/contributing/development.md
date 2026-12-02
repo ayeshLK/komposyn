@@ -53,6 +53,9 @@ delta and the merged implementation PR for the affected behavior. See the
 [PR guide](pull-requests.md#harness-feature-prs) for what to link and show
 at each stage.
 
+For embargoed vulnerability fixes, follow the private disclosure and
+coordinated release procedure in the [security policy](../../SECURITY.md).
+
 ## Useful commands
 
 ```sh
