@@ -16,4 +16,4 @@ testing. Accept the expected failure of core's candidate-replacement CLI check
 until the CLI default branch migrates, keeping the check enabled and the
 failure documented. This does not authorize silently bypassing required-check
 restrictions. Public searches cannot exclude private or unindexed consumers.
-See the [consumer investigation](../token-logger-package-relocation.md).
+See the [consumer investigation](../archive/token-logger-package-relocation.md).

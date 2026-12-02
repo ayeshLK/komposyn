@@ -31,29 +31,10 @@ experimental temporary-chat executable:
   [versioned trial evidence](harness/first-use-evidence.md), and
   [installation instructions](installation.md).
 
-The standalone CLI lets developers use Token Logger with existing agent tools
-without waiting for a complete harness. The experimental chat remains
-memory-only. Its narrowly scoped [issue #198](https://github.com/ayeshLK/komposyn/issues/198)
-tool-use milestone exposes the conversation-local `update_plan` and
-`request_user_input` tools on provider/auth routes that explicitly support
-client tools. Centralized action and exact conversation-resource authorization
-is required. The separately reviewed [read-focused milestone](harness/issue-215-completion-tracking.md)
-also enables a conditional Linux exact-file `read_file` capability with trusted
-backend inspection and target-specific once approval. Selecting a working
-directory changes relative-path resolution without granting file access. PR
-#359 separately delivers one-file creation in source for Linux amd64/local
-ext4 with trusted Bubblewrap `ro-bind-fd`, subject to live owner/scope/policy
-checks and once approval. Distributed binaries include it only when built from
-a release containing the merge. Editing, other filesystem mutations, process,
-web, and image tools remain unavailable.
-The accepted editing boundary in
-[ADR-0010](adr/0010-propose-approved-entry-replacement-for-file-editing.md)
-does not establish an editing mechanism or change current availability.
-This milestone does not add projects, sessions, persistent tasks, or
-persistent conversations. The sidecar is a token-logger
-integration contract, not a general KompoSyn plugin protocol. The project does
-not currently provide a general harness runtime, universal plugin API, or
-plugin marketplace.
+The [capability matrix](harness/capability-availability.md) describes temporary
+plans, clarification, and conditional Linux file disclosure, creation, and
+editing. The [OpenSpec main specs](../openspec/specs/) define current behavior.
+Use the [architecture guide](architecture.md) for component ownership.
 
 ## Proposed direction
 
@@ -87,7 +68,7 @@ contracts remain the source of truth for users and integrators.
 - Prefer local control and data minimization for sensitive agent workflows.
 - Build on open standards where they fit, and extend them thoughtfully when
   real requirements call for it. Do not imply interoperability that has not
-  been tested. The current [OpenTelemetry alignment audit](otel-alignment.md)
+  been tested. The current [OpenTelemetry alignment audit](archive/otel-alignment.md)
   records correspondences and gaps without claiming an exporter or
   conformance.
 - Let developer feedback and real-world use inform the project's direction.

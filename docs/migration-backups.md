@@ -1,5 +1,7 @@
 # Migration backups and recovery
 
+The [storage spec](../openspec/specs/token-logger/storage-and-migrations/spec.md) defines when a backup is required and how failures affect an upgrade.
+
 The core library creates a verified SQLite online backup before migrating an
 existing database. The backup is made while holding the migration writer lock,
 before migration DDL begins. New, in-memory, and already-current databases do

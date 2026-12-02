@@ -1,5 +1,7 @@
 # Project inspection evidence
 
+The [events and identity spec](../openspec/specs/token-logger/events-and-identity/spec.md) defines the supported project inspection boundary.
+
 Store.InspectProject is a bounded, read-only library query for persisted
 evidence associated with one KompoSyn project ID. It returns a versioned
 ProjectInspection response; it does not change the existing JSON/CSV report
@@ -96,38 +98,17 @@ opened Store when the caller needs the query's no-write guarantee.
 - Missing projects return exists=false. The reserved
   komposyn:unattributed-project selector describes a synthetic bucket over
   rows whose project reference is null; it is not a persisted project row.
-- name_origin is unavailable on schema 16 because that schema stores only the
-  current display name. If display_name_source is present, the inspection
-  exposes only its allowlisted persisted value; unknown maps to unavailable.
-  In particular, a display name such as Unattributed and an adapter label
-  cannot prove that a parser fallback created the project.
-- classification_evidence is unavailable on schema 16 because the original
-  source-classification decision is not stored. A parser label attached to an
-  accepted event does not reconstruct that earlier decision.
+- `name_origin` reflects the allowlisted persisted name evidence. Migration 17
+  added the origin field. Older rows with unknown origin report it as unavailable.
+- A parser label identifies which adapter accepted a record. The inspection
+  cannot reconstruct an original source-classification decision from that label.
 
 ## Schema evidence and gaps
 
-Schema 16 can supply project/session rows, accepted usage events and their
-stored adapter/source/record provenance, project locations, scoped aliases,
-reconciliation warnings, and source cursors/checkpoints. It cannot recover a
-classifier decision that was not stored, prove that a historical source file
-was discovered, or show source content without reading provider-owned files.
-No source file is read by this API.
-
-The coordinated #148 change adds projects.display_name_source in schema 17
-with controlled values unknown, fallback, cwd, provider, and explicit. It has
-no historical backfill: rows migrated from older schemas remain unknown.
-When the column is present, inspection exposes the exact allowlisted values
-fallback, cwd, provider, and explicit. The explicit value means explicit core
-API input; it does not prove that a person authored the name. Unknown maps to
-unavailable; inspection must not
-reconstruct old label origin from a literal name, alias, or adapter.
-
-Issue #147 addresses positive source classification and unsupported fallback
-identities. Its future persisted evidence may make later inspections more
-specific, but this API does not infer that evidence for existing records.
-Persisted source adapter labels describe which parser accepted an event, not
-which provider-owned directory was read.
+Inspection queries the stored rows, aliases, locations, warnings, cursors, and
+event provenance. It cannot establish that a historical provider file was
+discovered or recover source bytes. Schema 19 contributes effective accounting
+to the selected and historical aggregates. See [Codex recovery](codex-historical-recovery-v1.md).
 
 ## Recovery classification
 

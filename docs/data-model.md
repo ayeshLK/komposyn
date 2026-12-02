@@ -1,5 +1,7 @@
 # Data model
 
+See the [events and identity spec](../openspec/specs/token-logger/events-and-identity/spec.md) for validation and reconciliation guarantees and the [storage spec](../openspec/specs/token-logger/storage-and-migrations/spec.md) for transaction behavior.
+
 The library stores normalized usage data in SQLite. Provider-specific fields
 that do not fit the common model may be retained in `usage_events.attributes_json`.
 

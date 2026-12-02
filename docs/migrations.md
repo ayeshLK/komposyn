@@ -2,7 +2,7 @@
 
 Komposyn upgrades its SQLite schema automatically when `Store.Open` is called.
 Migrations are numbered, applied in order, and recorded in the
-`schema_migrations` table. The current schema version is 18. Core consumers
+`schema_migrations` table. The current schema version is 19. Core consumers
 can read `tokenlogger.CurrentSchemaVersion`; the oldest numbered schema with a
 complete forward migration path is `tokenlogger.OldestMigratableSchemaVersion`
 (1). The protocol-v1 `schema_versions` field describes event-format versions
@@ -62,7 +62,14 @@ and does not describe this SQLite migration range.
     revision, and at most four location samples carrying generation/coverage
     scope. Existing diagnostic rows are not rewritten or enriched.
 
+19. Adds Codex recovery run receipts and allocation history, source allocation
+    revisions, and the effective usage projection. Base events and their
+    provenance are preserved. See [Codex recovery](codex-historical-recovery-v1.md).
+
 ## Compatibility rules
+
+The [storage and migrations spec](../openspec/specs/token-logger/storage-and-migrations/spec.md)
+defines preflight and upgrade behavior.
 
 - Opening an older database applies each missing migration in sequence.
 - Each migration is committed transactionally and is safe to observe only
@@ -71,10 +78,9 @@ and does not describe this SQLite migration range.
   migration DDL. Opening a database with a newer schema returns a typed
   `tokenlogger.UnsupportedSchemaError` matching `tokenlogger.ErrUnsupportedSchema`.
   The refusal does not alter the database, its timestamps, or WAL sidecars.
-- A nonempty database without migration history is rejected as
-  `tokenlogger.ErrInvalidSchema`; KompoSyn will not guess how to migrate an
-  untracked schema. An empty database without migration history is treated as
-  a new database.
+- Preflight rejects user tables without an applied KompoSyn migration version.
+  A user view alone does not cause a missing-history refusal. When migration
+  records exist, preflight reads the maximum recorded version.
 - Komposyn does not downgrade or delete unknown schema.
 - Migrations must preserve existing usage, configuration, consent, and
   diagnostic data. They must not modify provider-owned source files.

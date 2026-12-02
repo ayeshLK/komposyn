@@ -1,5 +1,7 @@
 # Release verification and publication
 
+The [distribution spec](../openspec/specs/komposyn-distribution/spec.md) defines publication, verification, and installer behavior.
+
 This repository releases the Go module source and the experimental temporary
 chat executable named `komposyn` under one Release Please version. It does not
 release the production `komposyn-lg` executable. The source tag remains usable

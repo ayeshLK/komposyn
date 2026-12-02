@@ -41,7 +41,7 @@ Before connecting, know that submitted text and approved tool results go to
 the selected provider. Conversations, plans, selection, tool grants, and usage
 stay in memory. Validated API keys and OAuth tokens persist as **plaintext**
 in a private local auth file; UI settings also persist. See
-[chat data handling](docs/harness/phase-one-security.md).
+[chat data handling](SECURITY.md#experimental-chat).
 
 ### Linux and macOS
 
@@ -81,12 +81,9 @@ It requires PowerShell 5.1 or 7 and Cosign v2.4.3, and covers `PATH` setup.
    to exchange text, request `update_plan`, inspect the approval, and open
    `/plan`. The basic trial needs no workspace or file-access backend.
 
-The walkthrough targets the latest published release checked on 2026-11-29,
-[v0.17.0](https://github.com/ayeshLK/komposyn/releases/tag/v0.17.0). Its
-embedded screenshot is a historical v0.16.0 capture. Prior live ChatGPT OAuth
-checks cover one account/model on one Linux host using source builds. Other
-live routes and broader platforms remain unverified; consult the
-[capability matrix](docs/harness/capability-availability.md).
+The walkthrough uses the stable [v0.18.0 release](https://github.com/ayeshLK/komposyn/releases/tag/v0.18.0).
+Its screenshot comes from v0.16.0. The [capability matrix](docs/harness/capability-availability.md)
+distinguishes source behavior, shipped binaries, and scoped validation.
 For build instructions, see the [harness guide](docs/harness/README.md).
 For upgrades and removal, see [installation](docs/installation.md); uninstalling
 preserves auth/settings and separate Token Logger data.
@@ -107,27 +104,17 @@ and **Provider destination**; selecting a working directory grants no read acces
 Use only synthetic content for the [optional file trial](docs/harness/first-use.md#4-optionally-disclose-one-synthetic-linux-file).
 Native evidence remains limited to recorded Linux amd64/Bubblewrap profiles.
 
-Directory listing, literal text search, single-file creation, and single-file
-editing are conditional on their reviewed Linux host profiles and live
-authorization checks. Creation and editing require Linux amd64, a local ext4
-startup scope, trusted Bubblewrap descriptor binding, complete owner coverage,
-and current scope, policy, service, and cleanup readiness. Editing requires an
-approved complete read from the same conversation and provider destination,
-an exact unique text match, and once approval of the exact target and full
-diff. As checked on 2026-11-29, the latest published release is v0.17.0. It
-includes conditional exact-file reads but predates directory listing, search,
-creation, and editing. Source builds from current `master` include the later
-changes; v0.18.0 is the expected next release but has not been published. A
-binary includes a capability only when it is built and published from source
-containing the relevant change. Shell
-execution, web/image tools, MCP, persistent conversations, projects, sessions,
-and persistent tasks remain unavailable. Provider and UI contracts are
-experimental and role-specific, with implementations explicitly bundled in
-the executable. General third-party plugin loading, a universal plugin API,
-and a marketplace are proposed direction, not current features. See the
-[capability availability guide](docs/harness/capability-availability.md) for
-route and host conditions. The [#322 edit closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157)
-records the bounded implementation and native acceptance added by merged PR #367.
+Directory listing, literal search, creation, and editing are included in
+v0.18.0 on their supported host profiles. See the
+[capability matrix](docs/harness/capability-availability.md) for route and
+platform requirements. The OpenSpec contracts cover
+[conversation tools](openspec/specs/experimental-chat/conversation-tools/spec.md),
+[filesystem disclosure](openspec/specs/experimental-chat/filesystem-disclosure/spec.md),
+[creation](openspec/specs/experimental-chat/approved-file-creation/spec.md),
+and [editing](openspec/specs/experimental-chat/approved-file-editing/spec.md). The signed v0.18.0
+tag predates the source fix that exposes the retained read ID in the result
+body. See the [capability matrix](docs/harness/capability-availability.md)
+for the practical edit handoff difference.
 
 ## Token Logger
 
@@ -140,7 +127,8 @@ projects, and sessions without capturing prompts, responses, or credentials.
   separately maintained repository.
 - **Integrate the Go library:** this repository owns the single module
   `github.com/ayeshLK/komposyn`; start with the [core API](docs/core-api.md)
-  and [operation and data guides](docs/README.md#project-and-token-logger-core).
+  and [operation and data guides](docs/README.md#project-and-token-logger-core),
+  and [Token Logger specs](openspec/specs/token-logger/).
 
 Core owns the models, SQLite storage/migrations, adapters, collection, pricing,
 diagnostics, and reports. The production CLI owns settings, consent,

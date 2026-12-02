@@ -1,80 +1,38 @@
 # KompoSyn documentation
 
-Start with the experimental `komposyn` terminal experience: exchange text,
-inspect a tool approval, and help shape the direction toward an agent harness.
-For production token reports, use the separate
-[`komposyn-lg` CLI](https://github.com/ayeshLK/komposyn-lg); library integrators
-can jump to [Token Logger core](#project-and-token-logger-core).
+The [root README](../README.md) introduces KompoSyn and the
+[OpenSpec main specs](../openspec/specs/) define implemented behavior.
 
 ## Try the terminal experience
 
-- [Five-minute guided trial](harness/first-use.md) — provider selection,
-  text, a temporary plan, approval, feedback, and optional synthetic Linux reads.
-- [Demonstration and verification](harness/first-use-evidence.md) — staged actual-UI
-  capture, v0.16.0 installation checks, scoped prior source-build live evidence,
-  and pending signed-binary live validation.
-- [Experimental CLI installation](installation.md) — prerequisites, verified
-  install, pinning, upgrades, removal, and PATH setup.
-- [Harness guide](harness/README.md) — source build, controls, local
-  configuration, provider/UI boundaries, and implementation evidence.
-- [Capability availability](harness/capability-availability.md) — supported routes,
-  authentication, platform conditions, and live-verification limits.
-- [Chat data handling](harness/phase-one-security.md) — what persists and what
-  goes to the selected provider.
+- [Installation](installation.md) covers signed installs, upgrades, removal, and platform prerequisites.
+- [Five-minute trial](harness/first-use.md) covers model selection, text, plans, and approval.
+- [Harness guide](harness/README.md) covers source builds, terminal controls, and configuration.
+- [Capability availability](harness/capability-availability.md) maps tools to the supported routes, host profiles, and evidence.
+- [Chat data handling](../SECURITY.md#experimental-chat) describes what persists and what goes to the selected provider.
+- [Chat specs](../openspec/specs/experimental-chat/) and [approved file editing](../openspec/specs/experimental-chat/approved-file-editing/spec.md) define the behavioral contracts.
 
 ## Project and Token Logger core
 
-- [Project vision](vision.md) — implemented module and open product questions.
-- [Architecture](architecture.md) — core ownership, provider ingestion,
-  persistence, collector, and report semantics.
-- [Collector performance baseline](collector-performance-baseline.md) —
-  repeatable generated workloads, correctness oracle, measured Linux baseline,
-  and proposed workload-specific improvement budgets.
-- [Collector bounded source verification design](collector-streaming-verification-design.md) —
-  streaming verification protocol and mutation-safety gate for
-  follow-on collector optimization.
-- [Collector validated append continuation design](collector-append-checkpoint-design.md) —
-  accepted and implemented durable parser checkpoints, safe record boundaries, replay
-  equivalence, fallback rules, and acceptance evidence for issue #139.
-- [Token Logger core API](core-api.md) — supported exports and compatibility.
-- [Persisted diagnostic details](diagnostic-details.md) — local diagnostic
-  identity, evidence, counters, condition and review semantics.
-- [Diagnostics contract v1 foundation](diagnostics-contract-v1.md) — closed
-  classifications, safe failures/events, bounded mailbox, and observed open.
-- [Structured diagnostic instrumentation](diagnostics-instrumentation.md) —
-  failure-boundary coverage, correlation, bounded poll summaries, and privacy
-  limits delivered after the shared foundation.
-- [Project inspection evidence](project-inspection.md) — bounded read-only
-  identity evidence, selected versus stored-history semantics, schema gaps,
-  and conservative recovery classifications.
-- [Data model](data-model.md) — events, identity, provenance, and transactions.
-- [Database migrations](migrations.md) — schema history and migration policy.
-- [Migration backups and recovery](migration-backups.md) — the library's
-  verified backup API, metadata, failure behavior, and recovery contract.
-- [Pricing catalog](pricing-catalog.md) — offline rules, provenance, and review.
-- [Privacy](privacy.md) and [security model](security-model.md) — data
-  handling, boundaries, and disclosure.
-- [OpenTelemetry alignment](otel-alignment.md) — correspondences, gaps, and
-  current non-interoperability boundary.
+- [Vision](vision.md) and [architecture](architecture.md) describe project direction and component ownership.
+- [Core API](core-api.md), [data model](data-model.md), and [Token Logger specs](../openspec/specs/token-logger/) cover Go integration and behavior.
+- [Migrations](migrations.md), [backup recovery](migration-backups.md), and [Codex recovery](codex-historical-recovery-v1.md) cover storage operations.
+- [Project inspection](project-inspection.md), [diagnostic details](diagnostic-details.md), [diagnostics API](diagnostics-contract-v1.md), and [pricing catalog](pricing-catalog.md) cover operational evidence and maintenance.
+- [Collector measurements](collector-performance-baseline.md) provide reproducible performance and correctness evidence.
+
+Use the [standalone CLI documentation](https://github.com/ayeshLK/komposyn-lg/tree/master/docs)
+for production `komposyn-lg` commands, settings, consent, and protocol-v1 transport.
 
 ## Contributing and releases
 
-- [Content plan and review](devrel-content-plan.md) — prepared visitor journey,
-  pending publication rollout, and manual biweekly review checklist.
-- [Development](contributing/development.md) and
-  [testing](contributing/testing.md) — local checks and regression coverage.
-- [Pull requests](contributing/pull-requests.md) — evidence and review guidance.
-- [Contributing](../CONTRIBUTING.md), [agent instructions](../AGENTS.md), and
-  [security policy](../SECURITY.md).
-- [Release verification](release-verification.md) — manual Release Please and
-  binary publication workflow, signer identity, and recovery steps.
-- [Historical combined releases](historical-combined-releases.md) — retained
-  v0.7.0-and-earlier CLI artifact provenance and signer verification.
-- [Standalone CLI compatibility and coordinated security](standalone-compatibility-security.md)
-  — cross-repository review, dependency, and private-release procedures.
-- [Token Logger package relocation](token-logger-package-relocation.md) —
-  import-path migration decision, consumer evidence, and standalone CLI handoff.
+- [Contributing](../CONTRIBUTING.md), [agent instructions](../AGENTS.md), and [security policy](../SECURITY.md) define repository workflows.
+- [Development](contributing/development.md), [testing](contributing/testing.md), [pull requests](contributing/pull-requests.md), and [documentation reviews](contributing/documentation-review.md) cover checks and review.
+- [Release verification](release-verification.md), [distribution spec](../openspec/specs/komposyn-distribution/spec.md), and [standalone compatibility](standalone-compatibility-security.md) cover publication and downstream coordination.
+- [Historical combined releases](historical-combined-releases.md) cover verification of earlier signed artifacts.
 
-For production `komposyn-lg` installation, commands, settings, or protocol-v1
-transport, use the
-[standalone CLI documentation](https://github.com/ayeshLK/komposyn-lg/tree/master/docs).
+## Historical records
+
+[ADRs](adr/) record design decisions. The [historical index](archive/README.md)
+collects earlier plans, feasibility studies, acceptance evidence, and release
+records. The [first-use evidence](harness/first-use-evidence.md) identifies the
+version of the staged screenshot and the scope of live and native checks.

@@ -1,5 +1,7 @@
 # Codex historical cumulative recovery
 
+The [Codex recovery spec](../openspec/specs/token-logger/codex-recovery/spec.md) defines the preview, apply, and committed-history contract.
+
 This document records the accepted core design for explicit repair of eligible
 historical Codex cumulative-token histories. Recovery is a separate, reviewed
 workflow. Normal ingestion remains fail-closed for histories it cannot

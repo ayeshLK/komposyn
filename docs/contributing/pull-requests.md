@@ -48,6 +48,8 @@ and risk information.
 
 ## Evidence rules
 
+- Link the affected OpenSpec change or main spec for behavior changes. Include
+  the outcome of strict OpenSpec validation when the PR changes requirements.
 - State the exact command and outcome; do not write only “tests passed”.
 - Distinguish automated checks from manual checks.
 - Explain checks that were not run and identify the corresponding CI job when

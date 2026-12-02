@@ -1,5 +1,23 @@
 # Core diagnostics contract v1 foundation
 
+The [diagnostics spec](../openspec/specs/token-logger/diagnostics/spec.md) defines the structured failure and observation contracts.
+
+## Instrumented operations
+
+Observed Store opens project controlled failures from schema preflight, SQLite
+configuration, backup, and migration boundaries. Store-backed imports and
+collection also observe supported source, parser, persistence, and collector
+runtime failures. Direct adapter discovery without a Store has no observer.
+An unknown failure keeps its ordinary local error chain and uses the controlled
+unclassified projection where applicable.
+
+Poll and run summaries use their own correlation scopes and bounded condition
+keys. Source references in observer events are opaque to the current Store
+handle. A parser offset is a bounded representative sample, and run summaries
+omit parser positions. Keep observation and persisted diagnostic evidence
+separate when consuming either API. See [persisted details](diagnostic-details.md)
+for how stored findings, coverage, and review state interact.
+
 This document describes the shared, additive API foundation for core issues
 [#163](https://github.com/ayeshLK/komposyn/issues/163) and
 [#167](https://github.com/ayeshLK/komposyn/issues/167). It does not implement
@@ -214,9 +232,7 @@ initialization behavior unchanged. A preflight error returns no Store; the
 safe event remains on the caller's observer. This foundation instruments the
 real unsupported-schema preflight failure and uses `failure_unclassified` for
 other open failures not yet classified at a typed boundary. It does not
-instrument every parser, storage, discovery, or collector failure. The
-subsequent core boundary instrumentation and its coverage matrix are documented
-in [structured diagnostic instrumentation](diagnostics-instrumentation.md).
+instrument every parser, storage, discovery, or collector failure. See [instrumented operations](#instrumented-operations) for current coverage.
 
 When an observer is full, the open error still returns immediately with its
 original error text/chain and safe failure projection marks the event dropped.
@@ -226,14 +242,9 @@ returns; later initialization and Store findings are published after their
 owning SQLite transaction or statement unwinds and outside Store/Collector
 locks.
 
-## Remaining work
+## Related diagnostics surfaces
 
-The subsequent #163 work instruments discovery, parser validation,
-persistence, collector lease/heartbeat/stop, correlation, scoped references,
-and operation/poll summaries. Its internal finding value is not a persistence
-store; future persisted summaries must consume that core-owned finding boundary
-independently rather than drain this lossy mailbox. #112 owns persisted diagnostic namespaces,
-versioned detail identity, migrations, observation counters, evidence-derived
-condition state, bounded query paging, and review APIs. No schema change,
-persistence, CLI adapter, logging, export, consent, or repair behavior is
-included here.
+The [persisted details API](diagnostic-details.md) exposes local evidence from
+Core operation results. It has a separate identity, retention, and review
+lifecycle. Observer mailbox events remain available to the caller as transient
+evidence.

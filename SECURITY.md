@@ -14,31 +14,46 @@ Historical combined releases through v0.7.0 remain available. See
 
 ## Threat model and guarantees
 
+### Token Logger Core
+
 KompoSyn Core is local-first. It reads provider-owned source files but does not
 modify them or intentionally store prompts, responses, full transcripts, API
-keys, or provider credentials. Normalization and reporting operate locally.
+keys, or provider credentials. Normalization, offline catalog loading, and
+reporting operate locally.
 The database may contain usage counts, timestamps, provider/model/client
 identifiers, project/session references, provenance, source hashes, cursors,
-collector state, pricing rules, and sanitized diagnostics. The host filesystem
-protects this data; KompoSyn does not encrypt it for you.
+registered collector paths, collector state, pricing rules, and sanitized
+diagnostics. Registered paths are local administrative data outside the
+diagnostic reports. Rely on host filesystem access controls for the database
+and its backups. See the [backup and recovery guide](docs/migration-backups.md)
+and the [ingestion spec](openspec/specs/token-logger/ingestion/spec.md).
 
-The experimental chat has a separate boundary: submitted text is sent to the
-selected provider, while chat history, model selection, continuation data,
-discovery results, and request usage remain in memory. It persists API-key
+### Experimental chat
+
+Submitted text and approved tool results go to the selected provider.
+Approved file contents can recur in valid requests in the same conversation
+and provider destination. Review the exact target and destination before
+approving a disclosure. Chat history, model selection, continuation data,
+discovery results, grants, and request usage remain in memory. The chat persists API-key
 profiles and ChatGPT OAuth tokens as plaintext in `~/.komposyn/auth.json` and
 UI settings in `~/.komposyn/settings.json`; Unix permissions and Windows
-current-user ACLs restrict access. It does not create a chat database or send
-chat usage to Token Logger. See
-[temporary chat data handling](docs/harness/phase-one-security.md).
+current-user ACLs restrict access. Environment-reference profiles resolve the
+value for the operation. The chat does not create a database or send chat usage
+to Token Logger.
 OAuth authorization URLs are transient inputs to an injected system-browser
 capability; progress events, status snapshots, diagnostics, and chat context do
 not include them. Auth status reads local metadata without resolving secrets
-or contacting a provider. See the [auth boundary](docs/harness/phase-two-auth-boundary.md).
+or contacting a provider. See the [auth spec](openspec/specs/experimental-chat/provider-auth-and-models/spec.md)
+and the [configuration guide](docs/harness/README.md#local-configuration).
 
-Diagnostics are best-effort sanitized and locally persisted. The standalone
-CLI owns review and routing of public issue drafts. A suspected vulnerability
-or sensitive-data exposure must use private reporting and must never be routed
-to a public issue draft.
+### Disclosure review
+
+Diagnostics are best-effort sanitized and locally persisted. Review paths,
+identifiers, and diagnostic text before sharing. The standalone CLI owns the
+review and routing of public issue drafts. Opening a draft URL can send the
+diagnostic text to GitHub and expose it in browser history or URL logs. Use
+sanitized synthetic fixtures for public reports and private reporting for
+suspected vulnerabilities or sensitive-data exposure.
 
 ## Reporting a vulnerability
 
@@ -61,5 +76,8 @@ source tag and signed binary release. The procedure is in
 
 Describe the threat model, preserve least-privilege CI and immutable Action
 pins, add regression coverage where practical, and include reproducible
-validation. Never use secrets or writable cross-repository access in normal
-candidate validation. See [CONTRIBUTING.md](CONTRIBUTING.md).
+validation. Account for new data fields, persistence paths, and external
+requests. Check protection of provider sources, backups, migrations, consent,
+uninstall behavior, and release signatures when the change touches them.
+Use synthetic data and read-only cross-repository access in candidate
+validation. See [CONTRIBUTING.md](CONTRIBUTING.md).
