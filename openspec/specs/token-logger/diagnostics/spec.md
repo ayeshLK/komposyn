@@ -63,6 +63,18 @@ Core SHALL offer a transient nonblocking mailbox with caller-controlled capacity
 - **WHEN** a consumer reads available events
 - **THEN** the mailbox provides transient observations without creating durable evidence or closing on behalf of the caller
 
+#### Scenario: Observed poll or run encounters many conditions
+
+- **WHEN** an observed collector poll or run encounters more than 256 distinct condition keys in its scope
+- **THEN** its summaries retain at most 256 condition keys and mark truncation
+- **AND** omitted keys do not change the underlying collection result
+
+#### Scenario: Source failure has a known transient reference
+
+- **WHEN** Core observes a source failure with an available Store-scoped source reference
+- **THEN** the observer receives an opaque reference scoped to that Store handle
+- **AND** the reference does not identify the raw source path or provider record
+
 ### Requirement: Bounded persisted diagnostic evidence
 
 Core SHALL expose bounded local problem summaries and details using database-scoped opaque references, controlled fields, and exact observation counters.

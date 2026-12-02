@@ -66,65 +66,37 @@ numbered migrations after making and verifying a pre-migration backup, and
 synchronize the embedded pricing catalog. Call InspectProject on an already
 opened Store when the caller needs the query's no-write guarantee.
 
-## Reading the response
+## Response interpretation
 
-- stored_session_count counts persisted session rows (or null-project session
-  rows for the synthetic Unattributed bucket) independent of the selected
-  range.
-- selected_usage_session_count counts sessions represented by accepted usage
-  events in the selected range. selected_usage uses the existing report
-  calculation and preserves cost provenance. selected_activity separately
-  reports event count, sessionless-event count, and activity bounds.
-  has_matching_events=false means only that the selected range has no
-  matching stored events.
-- historical_activity aggregates all currently persisted usage_events.
-  historical_coverage is always stored_events_only: it does not establish
-  complete provider history, lifetime emptiness, source availability, or
-  whether an import was ever attempted.
-- warnings are all-time reconciliation warnings, not collector-run outcomes.
-  Their page metadata reports the full warning count even when only one page
-  is returned.
-- aliases expose whether an alias belongs to a project or session and whether
-  its scope is adapter-wide or adapter/client-specific. Alias, scope, and
-  location values are represented by stable digests; raw values are not
-  exposed. Provenance strings are normalized to a small allowlist.
-- sources aggregate persisted event provenance. The adapter is a sanitized
-  parser label only; it does not establish which provider directory supplied a
-  file. The query joins a cursor only when the complete persisted event
-  source_id exactly equals source_cursors.source_id. It does not infer
-  prefix, generation, path, or source-directory relationships. source_id is
-  returned only as a digest. A cursor fingerprint is returned as a digest of
-  the stored fingerprint value, not as the value itself.
-- Missing projects return exists=false. The reserved
-  komposyn:unattributed-project selector describes a synthetic bucket over
-  rows whose project reference is null; it is not a persisted project row.
-- `name_origin` reflects the allowlisted persisted name evidence. Migration 17
-  added the origin field. Older rows with unknown origin report it as unavailable.
-- A parser label identifies which adapter accepted a record. The inspection
-  cannot reconstruct an original source-classification decision from that label.
+The result distinguishes selected-range activity from stored historical
+activity. It includes separately paged source, alias, location, and warning
+evidence. Page calls are independent snapshots, so concurrent imports may
+affect later offsets. The response is privacy-reduced and still identifying.
+Review it before sharing.
 
-## Schema evidence and gaps
+`recovery_classification` is advisory and never performs a repair:
 
-Inspection queries the stored rows, aliases, locations, warnings, cursors, and
-event provenance. It cannot establish that a historical provider file was
-discovered or recover source bytes. Schema 19 contributes effective accounting
-to the selected and historical aggregates. See [Codex recovery](codex-historical-recovery-v1.md).
+- `not_found`: no stored project or Unattributed evidence matches; this does
+  not recommend deletion or reconstruction.
+- `review_reconciliation_evidence`: persisted warnings need review; identities
+  are not merged or reassigned.
+- `retain_metadata_only_session`: stored sessions have no persisted usage;
+  retain them as metadata-only or unobserved rather than treating zero usage as
+  invalid.
+- `inactive_in_selected_range`: usage exists outside the selected range or
+  filters; this is not a claim about lifetime completeness.
+- `candidate_name_review`: a fallback label and recorded location support a
+  separate name review, but no name is changed.
+- `insufficient_evidence_leave_unchanged`: legacy label origin is unavailable;
+  do not infer a fallback decision from the display name or adapter label.
+- `no_repair_indicated`: stored evidence does not establish a repair need.
 
-## Recovery classification
+Open the Store before using inspection. Store opening may create a database,
+apply migrations with verified backups, and synchronize the pricing catalog.
+The inspection query itself reads stored data and does not open provider files
+or change collection state.
 
-recovery_classification is advisory and never authorizes a mutation:
-
-| Classification | Interpretation |
-| --- | --- |
-| not_found | No project row or synthetic-bucket evidence exists. This is not a deletion recommendation. |
-| retain_metadata_only_session | Sessions exist but no accepted usage event is stored. Keep them; zero usage does not invalidate a session. |
-| inactive_in_selected_range | Stored usage exists, but none falls in the selected range. This does not establish complete history. |
-| review_reconciliation_evidence | A persisted warning exists. Review its bounded evidence; no merge or reassignment is performed. |
-| candidate_name_review | Reserved for a persisted fallback label plus recorded location evidence after schema 17 is integrated. It remains a review candidate, not an automatic rename. |
-| insufficient_evidence_leave_unchanged | The legacy label origin is unavailable. Leave uncertain identities untouched. |
-| no_repair_indicated | Persisted evidence does not establish a repair need. |
-
-No zero-count classification permits deletion, merge, or identity reset.
-Rename, merge, or deletion remains a separate, explicitly reviewed operation
-under #113, with preview, confirmation, transaction/concurrency protection,
-and an audit trail.
+For schema 19 effective accounting, see the
+[Codex recovery guide](codex-historical-recovery-v1.md). The
+[events and identity spec](../openspec/specs/token-logger/events-and-identity/spec.md)
+owns the inspection contract.

@@ -8,6 +8,8 @@ complete forward migration path is `tokenlogger.OldestMigratableSchemaVersion`
 (1). The protocol-v1 `schema_versions` field describes event-format versions
 and does not describe this SQLite migration range.
 
+See the [complete current schema reference](data-model.md) for all version 19 tables and columns.
+
 ## Migration history
 
 1. Creates the core projects, sessions, usage events, source cursors, and

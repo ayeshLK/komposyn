@@ -27,7 +27,7 @@ The chat SHALL offer only registered auth methods for each bundled provider and 
 
 ### Requirement: Validated local profiles
 
-The chat SHALL persist validated auth profiles in a protected versioned local file and expose safe metadata through the UI.
+The chat SHALL persist validated auth profiles in a protected versioned local file and expose safe metadata through the UI. The host SHALL enforce platform-specific file access and serialize profile updates across processes.
 
 #### Scenario: Validate a new API key
 
@@ -48,6 +48,27 @@ The chat SHALL persist validated auth profiles in a protected versioned local fi
 
 - **WHEN** the user opens profile status
 - **THEN** the view exposes safe connection metadata without resolving credentials or contacting the provider
+
+#### Scenario: File-backed credentials
+
+- **WHEN** a validated profile contains an API key or OpenAI OAuth tokens
+- **THEN** the credential values are saved in plaintext JSON under the local file access controls
+
+#### Scenario: Unix credential protection
+
+- **WHEN** the host prepares the credential store directory or saves a credential file on Unix
+- **THEN** the directory uses mode `0700` and the saved file uses mode `0600`
+- **AND** the host refuses to load a credential file that grants group or other access
+
+#### Scenario: Windows credential protection
+
+- **WHEN** the chat opens an existing credential file or completes a credential update on Windows
+- **THEN** the host verifies a protected DACL granting access only to the current user
+
+#### Scenario: Replace a profile document
+
+- **WHEN** the chat persists a validated profile change
+- **THEN** it serializes the update with an interprocess lock and writes and syncs the complete document in a protected temporary file before replacing the credential file
 
 ### Requirement: ChatGPT OAuth authorization
 
@@ -72,6 +93,11 @@ The chat SHALL validate callback state and identity before saving a ChatGPT OAut
 
 - **WHEN** the user disconnects the account
 - **THEN** the host attempts remote revocation and clears local tokens, with status distinguishing confirmed revocation from local-only removal
+
+#### Scenario: Open the OAuth authorization flow
+
+- **WHEN** ChatGPT sign-in needs to open its authorization URL
+- **THEN** the host passes that URL to the browser-opening capability without including it in progress events, status, or chat context
 
 ### Requirement: Discovery and model identity
 

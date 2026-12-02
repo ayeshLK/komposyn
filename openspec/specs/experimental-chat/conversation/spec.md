@@ -30,6 +30,11 @@ KompoSyn SHALL support multi-message streaming terminal chat with a selected mod
 - **WHEN** a stream ends without a valid completion
 - **THEN** the chat reports the outcome and does not automatically retry or append the incomplete response to follow-up provider context
 
+#### Scenario: Continue after an approved tool call
+
+- **WHEN** the chat continues a valid conversation with an authorized tool result
+- **THEN** it sends the result to the selected provider under the current conversation and destination's tool rules
+
 ### Requirement: Conversation lifetime
 
 KompoSyn SHALL retain text, native continuation, model selection, discovery, usage, and tool activity only in process memory. On exit it SHALL cancel active work and join its terminal workers during normal shutdown.

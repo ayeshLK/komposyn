@@ -22,8 +22,8 @@ concrete replacement mechanism and enables no capability.
 Issue #320 closed on 2026-11-19 after PR #340 merged; its
 [native dependency from #322](https://github.com/ayeshLK/komposyn/issues/322)
 is resolved, but #322's positive-evidence and explicit enablement gate remains
-unsatisfied. The [#320 design investigation](../archive/harness/issue-320-editing-design.md)
+unsatisfied. The [#320 design investigation](https://github.com/ayeshLK/komposyn/blob/72bcc60e55bae09a2925518393a85173be3063e5/docs/archive/harness/issue-320-editing-design.md)
 records the contract, lease evidence, rejected candidates and missing evidence;
-the [closeout](../archive/harness/issue-320-closeout.md) records the bounded result
+the [closeout](https://github.com/ayeshLK/komposyn/blob/72bcc60e55bae09a2925518393a85173be3063e5/docs/archive/harness/issue-320-closeout.md) records the bounded result
 and provenance. This ADR does not close #267 or #315 and does not authorize
 implementation or tool enablement.

@@ -25,6 +25,11 @@ Core SHALL treat provider sources as read-only and use one authoritative verifie
 - **WHEN** explicit import and polling encounter different spellings of the same canonical source
 - **THEN** Core preserves the established source identity and stable keys
 
+#### Scenario: Provider record contains source content
+
+- **WHEN** Core imports usage from a provider record that also contains prompts, responses, or provider credentials
+- **THEN** it persists normalized usage and supported provenance without intentionally storing the raw record, prompts, responses, or credentials
+
 ### Requirement: Strict provider normalization
 
 Core SHALL normalize supported Codex and Claude usage records with provider-specific usage-shape checks and typed outcomes.
