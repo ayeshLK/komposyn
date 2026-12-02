@@ -28,23 +28,30 @@ The chat SHALL offer the edit form of `apply_patch` only on a supported client-t
 
 ### Requirement: Approved read as edit input
 
-The host SHALL derive the target and original bytes from the current retained receipt for a complete, approved `read_file` result in the same conversation and provider destination. The edit request SHALL supply `read_call_id`, `old_text`, and `new_text`.
+The host SHALL derive the target and original bytes from the current retained receipt for a complete, approved `read_file` result in the same conversation and provider destination. An edit request SHALL contain exactly `read_call_id`, `old_text`, and `new_text`. The `new_text` field SHALL be a string and can be empty.
+
+#### Scenario: Invalid edit request fields
+
+- **WHEN** an edit request omits a required field, supplies a non-string `new_text`, or supplies extra fields such as creation fields
+- **THEN** the host rejects the request before edit approval
 
 #### Scenario: Eligible read publishes an edit reference
 
-- **WHEN** the chat publishes a complete approved read that qualifies for a retained edit receipt within the result budget
-- **THEN** the provider receives the retained read's `read_call_id` with the contents
+- **WHEN** the chat publishes a complete approved read and retains it for editing
+- **THEN** the exact original read tool-call ID appears as the top-level `read_call_id` field of the structured JSON result body alongside the file contents
+- **AND** the full serialized result including the ID fits within both the per-result and per-turn tool result budgets
 
 #### Scenario: Complete read without an edit reference
 
-- **WHEN** a complete read can be published but the file is empty, its contents fall outside the supported text profile, its target falls outside the fixed edit scope, or its ID would exceed the remaining result budget
+- **WHEN** a complete read can be published but the file is empty, its contents fall outside the supported text profile, its target falls outside the fixed edit scope, or including its ID would exceed either result budget
 - **THEN** the provider receives the complete contents without an edit reference
+- **AND** publication without an ID leaves any still-current prior receipt intact
 
 #### Scenario: Multiple eligible reads in one batch
 
 - **WHEN** a published batch contains multiple reads that qualify for an edit receipt
-- **THEN** only the last eligible read can supply a new edit reference
-- **AND** if its ID exceeds the remaining result budget, the batch publishes no new edit reference
+- **THEN** only the last eligible read in the provider's tool-call order can supply a new edit reference
+- **AND** if including its ID would exceed either result budget, the batch publishes no new edit reference and preserves any still-current prior receipt
 
 #### Scenario: Receipt no longer applies
 
@@ -83,7 +90,7 @@ The host SHALL permit edits only to eligible existing files within the startup m
 
 ### Requirement: Explicit approval for one edit attempt
 
-The host SHALL show the exact target and complete diff and require explicit once approval for the proposed edit. A retained read receipt SHALL be usable for at most one edit attempt that reaches approval.
+The host SHALL show the exact target, complete diff, and provider destination and require explicit once approval for the proposed edit. A retained read receipt SHALL be usable for at most one edit attempt that reaches approval.
 
 #### Scenario: User approves the displayed edit once
 
@@ -102,7 +109,7 @@ The host SHALL show the exact target and complete diff and require explicit once
 
 ### Requirement: Stale targets and interrupted writes
 
-The host SHALL recheck the approved target before releasing the write and report the outcome of the single attempt.
+The host SHALL recheck the approved target before releasing the write and report the outcome of the single attempt. An interruption after release can leave partial or unknown content. The edit path SHALL never fall back to creation, replay, or rollback.
 
 #### Scenario: Target changes before the final check
 
@@ -110,13 +117,12 @@ The host SHALL recheck the approved target before releasing the write and report
 - **THEN** the host refuses the edit
 - **AND** a new attempt requires a fresh approved read and edit proposal
 
-#### Scenario: In-place write is interrupted after release
+#### Scenario: Edit outcome is partial or unknown
 
-- **WHEN** the released write is interrupted and leaves partial or unknown content
-- **THEN** the host reports the partial or unknown outcome
-- **AND** the host must refrain from replaying the edit or rolling back the write
+- **WHEN** the edit outcome is partial or unknown
+- **THEN** the host reports that outcome and stops the tool turn
 
-#### Scenario: Name changes after release
+#### Scenario: Approved name cannot be reconfirmed after release
 
-- **WHEN** the host detects that the target name changed after release
-- **THEN** the host reports the name change separately from the write outcome
+- **WHEN** the post-release recheck fails to confirm that the approved name still identifies the retained file
+- **THEN** the host reports a separate warning alongside the write outcome, even if it cannot establish a rename
