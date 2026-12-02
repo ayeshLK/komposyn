@@ -128,7 +128,7 @@ violation; it does not convert unavailable, inconclusive, or omitted cases
 into passes. Actor evidence is valid only when the actor was ready and its
 transition completed at the documented synchronization point. Check the
 scenario matrix in
-[`read-broker-native-actor.md`](../archive/harness/read-broker-native-actor.md) for the contract
+[`read-broker-native-actor.md`](https://github.com/ayeshLK/komposyn/blob/72bcc60e55bae09a2925518393a85173be3063e5/docs/archive/harness/read-broker-native-actor.md) for the contract
 behind each result.
 
 The actor cases exercise a late protected alias, selected root and parent

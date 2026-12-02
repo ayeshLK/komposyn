@@ -39,30 +39,21 @@ See the [conversation tools spec](../../openspec/specs/experimental-chat/convers
 and [editing spec](../../openspec/specs/experimental-chat/approved-file-editing/spec.md) for inputs,
 scope checks, refusals, and outcome semantics.
 
-## Runtime and UI reasons
+## Runtime behavior
 
-The runtime snapshot carries read, creation, and edit availability separately,
-alongside the two conversation tools, through the UI client contract. Reasons
-distinguish an unknown or unsupported provider route from missing host backend,
-missing authorization/enforcement composition,
-and a capability not registered in the current build. A route that supports
-tool protocol is not thereby authorized to execute tools. The compact header
-shows a concise availability reason, and `/help` shows the full sanitized
-reason and recovery guidance where one is known. Unknown provider support stays
-unavailable; the runtime does not switch routes or billing methods.
-
-Availability text is safe for display and excludes credential values, account
-details, and private paths. Backend diagnostics can contain private paths, so
-the UI reports generic setup guidance. Authorization, exact-target once
-approval, and sandbox enforcement remain authoritative at dispatch time.
+Availability and authorization are separate: a supported provider protocol
+does not authorize a host operation. The runtime keeps unavailable capabilities
+unavailable and displays sanitized setup guidance. Current authorization,
+target approval, and host enforcement are defined by the chat specs linked
+above.
 
 ## Evidence and remaining work
 
-- The [ChatGPT OAuth protocol assessment](../archive/harness/openai-chatgpt-oauth-tool-protocol.md)
+- The [ChatGPT OAuth protocol assessment](https://github.com/ayeshLK/komposyn/blob/72bcc60e55bae09a2925518393a85173be3063e5/docs/archive/harness/openai-chatgpt-oauth-tool-protocol.md)
   records the scoped live plan and clarification checks and the reported
   exact-file read, cancellation, and denial on one account, model, and host.
 - Native records cover [exact reads](issue-215-completion-tracking.md),
-  [listing](../archive/harness/issue-317-completion-tracking.md), [search](../archive/harness/issue-318-search-completion.md),
+  [listing](https://github.com/ayeshLK/komposyn/blob/72bcc60e55bae09a2925518393a85173be3063e5/docs/archive/harness/issue-317-completion-tracking.md), [search](https://github.com/ayeshLK/komposyn/blob/72bcc60e55bae09a2925518393a85173be3063e5/docs/archive/harness/issue-318-search-completion.md),
   [creation](issue-321-native-acceptance.md), and
   [editing](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157).
   They use the recorded Linux hardware, backend, and source profiles. The

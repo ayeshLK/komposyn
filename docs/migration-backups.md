@@ -1,6 +1,6 @@
 # Migration backups and recovery
 
-The [storage spec](../openspec/specs/token-logger/storage-and-migrations/spec.md) defines when a backup is required and how failures affect an upgrade.
+The [storage spec](../openspec/specs/token-logger/storage-and-migrations/spec.md) defines backup and upgrade behavior. The [migration guide](migrations.md) lists schema history, and the [data model](data-model.md) lists current tables and columns.
 
 The core library creates a verified SQLite online backup before migrating an
 existing database. The backup is made while holding the migration writer lock,
