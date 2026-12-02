@@ -1581,12 +1581,12 @@ func TestReadIDAggregateBudgetThroughScriptedChatBatch(t *testing.T) {
 		t.Fatalf("invalid aggregate budget setup: base=%d ID=%d", baseSize, idOverhead)
 	}
 	contents := strings.Repeat("\x01", contentLength)
-	readEnriched, _, err = envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, MaxToolResultBytes, readCallID)
+	readEnriched, readEnrichedTruncated, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, MaxToolResultBytes, readCallID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(readEnriched) > MaxToolResultBytes {
-		t.Fatalf("fixture enriched read exceeds per-result cap: %d", len(readEnriched))
+	if readEnrichedTruncated || len(readEnriched) > MaxToolResultBytes {
+		t.Fatalf("fixture enriched read is truncated or exceeds per-result cap: truncated=%v bytes=%d", readEnrichedTruncated, len(readEnriched))
 	}
 	target := filepath.Join(root, "budget.txt")
 	fp := &publicationProvider{fakeProvider: &fakeProvider{id: provider.OpenAI}, target: target}
@@ -1679,31 +1679,34 @@ func TestPublishedReadIDConsumesBudgetForLaterRoundInSameTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	laterOverhead := len(laterEnriched) - len(firstBase)
-	contentLength := 0
-	var base string
-	for candidate := 1; candidate < MaxToolResultBytes; candidate++ {
+	low, high := 1, 64<<10
+	for low < high {
+		candidate := (low + high + 1) / 2
 		encoded, err := baseFor(candidate)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if encoded == "" {
-			break
-		}
-		remaining := MaxToolResultBytesPerTurn - firstBatchReads*len(encoded) - firstOverhead
-		if remaining >= len(encoded) && remaining-len(encoded) < laterOverhead {
-			contentLength, base = candidate, encoded
-			break
+		if encoded != "" && (firstBatchReads+1)*len(encoded)+firstOverhead <= MaxToolResultBytesPerTurn {
+			low = candidate
+		} else {
+			high = candidate - 1
 		}
 	}
-	if contentLength == 0 {
-		t.Fatal("could not construct a later-round budget boundary")
-	}
-	contents := strings.Repeat("\x01", contentLength)
-	firstEnriched, _, err = envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, MaxToolResultBytes, firstReceiptID)
+	contentLength := low
+	base, err := baseFor(contentLength)
 	if err != nil {
 		t.Fatal(err)
 	}
-	laterEnriched, _, err = envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, MaxToolResultBytes, laterReadID)
+	remaining := MaxToolResultBytesPerTurn - firstBatchReads*len(base) - firstOverhead
+	if base == "" || remaining < len(base) || remaining-len(base) >= laterOverhead {
+		t.Fatalf("could not construct later-round budget boundary: base=%d remaining=%d ID=%d", len(base), remaining, laterOverhead)
+	}
+	contents := strings.Repeat("\x01", contentLength)
+	firstEnriched, firstEnrichedTruncated, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, MaxToolResultBytes, firstReceiptID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	laterEnriched, laterEnrichedTruncated, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, MaxToolResultBytes, laterReadID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1758,10 +1761,11 @@ func TestPublishedReadIDConsumesBudgetForLaterRoundInSameTurn(t *testing.T) {
 	if len(requests) != 3 {
 		t.Fatalf("provider requests=%d, want two tool rounds and a final response", len(requests))
 	}
-	if len(firstEnriched) > MaxToolResultBytes || len(laterEnriched) > MaxToolResultBytes || len(base) > MaxToolResultBytes {
-		t.Fatalf("fixture envelopes exceed per-result cap: enriched=%d later-enriched=%d base=%d", len(firstEnriched), len(laterEnriched), len(base))
+	if firstEnrichedTruncated || laterEnrichedTruncated || len(firstEnriched) > MaxToolResultBytes || len(laterEnriched) > MaxToolResultBytes || len(base) > MaxToolResultBytes {
+		t.Fatalf("fixture envelopes are truncated or exceed per-result cap: first=%d/%v later=%d/%v base=%d", len(firstEnriched), firstEnrichedTruncated, len(laterEnriched), laterEnrichedTruncated, len(base))
 	}
 	var firstID, laterID string
+	var firstFound, laterFound bool
 	var aggregate int
 	for _, message := range requests[2].Messages {
 		if message.Role != provider.RoleTool || message.ToolResult == nil {
@@ -1777,20 +1781,22 @@ func TestPublishedReadIDConsumesBudgetForLaterRoundInSameTurn(t *testing.T) {
 			t.Fatal(err)
 		}
 		if message.ToolResult.CallID == firstReceiptID {
+			firstFound = true
 			if result.Content != contents || result.Truncated {
 				t.Fatalf("first-round read was incomplete: %+v", result)
 			}
 			firstID = result.ReadCallID
 		}
 		if message.ToolResult.CallID == laterReadID {
+			laterFound = true
 			if result.Content != contents || result.Truncated {
 				t.Fatalf("later-round read was incomplete: %+v", result)
 			}
 			laterID = result.ReadCallID
 		}
 	}
-	if firstID != firstReceiptID || laterID != "" || aggregate > MaxToolResultBytesPerTurn {
-		t.Fatalf("receipt budget handoff firstID=%q laterID=%q aggregate=%d", firstID, laterID, aggregate)
+	if !firstFound || !laterFound || firstID != firstReceiptID || laterID != "" || aggregate > MaxToolResultBytesPerTurn {
+		t.Fatalf("receipt budget handoff firstFound=%v firstID=%q laterFound=%v laterID=%q aggregate=%d", firstFound, firstID, laterFound, laterID, aggregate)
 	}
 }
 
