@@ -28,6 +28,8 @@ The [proposal](proposal.md) pins the cleanup inventory to the merged OpenSpec ba
 
 Inventory references in Markdown, scripts, workflows, testdata, and archived OpenSpec artifacts. Repoint current readers to current specs and guides. Move dated material into `docs/archive/` when its incoming and outgoing references can move with it. Keep script-facing paths and published evidence URLs stable when their consumers need the existing location or anchors. Use immutable Git or release links for retired copies where appropriate. Keep reports and manifests with their provenance and preserve their bytes.
 
+Eight paths cited in the public evidence for issues [#215](https://github.com/ayeshLK/komposyn/issues/215), [#269](https://github.com/ayeshLK/komposyn/issues/269), and [#320](https://github.com/ayeshLK/komposyn/issues/320) keep short forwarding pages at their original paths. The editing design's forwarding page also preserves the published `#candidate-assessment` anchor and links directly to that section in the archive.
+
 Keep existing ADR numbers and the canonical ADR-0001 path. The similarly named ADR-0001 alias is a removal candidate after its issue links are carried forward and known incoming references are accounted for. The local `docs/testing-contract-guidance` branch contains unmerged edits to shared guides, so compare overlapping guidance and keep its unpublished decisions distinct when applying this plan.
 
 ### Reconcile current claims with source
@@ -36,7 +38,7 @@ The first corrections are schema 19 in the migration guide, verified checkpoint 
 
 ## File dispositions
 
-**Keep** retains the path and purpose. **Keep and refresh** updates current claims and links. **Merge** moves unique live material to the named home and retires the redundant prose after repairing references. **Archive** keeps identifiable historical material, with relocation subject to its consumers. **Remove candidate** marks a redundant copy whose remaining references must be accounted for before deletion.
+**Keep** retains the path and purpose. **Keep and refresh** updates current claims and links. **Merge** moves unique live material to the named home and retires the redundant prose after repairing references. **Archive** keeps identifiable historical material, with relocation subject to its consumers. **Archive and forward** moves the record while preserving its published path. **Remove candidate** marks a redundant copy whose remaining references must be accounted for before deletion.
 
 ### Top-level documentation
 
@@ -112,7 +114,7 @@ The first corrections are schema 19 in the migration guide, verified checkpoint 
 | `docs/harness/evidence/issue-319-gate-a-startup-manifest.txt` | Archive | Keep exact evidence bytes with the Gate A report and parent record. |
 | `docs/harness/evidence/issue-319-gate-a-startup-report.json` | Archive | Keep the raw Gate A evidence at a stable path with its manifest. |
 | `docs/harness/evidence/read-broker-composition-native-acceptance.json` | Archive | Keep the raw #243 composition evidence used by its acceptance record. |
-| `docs/harness/file-lease-revision-binding-study.md` | Archive | Retain #320 measurements and reproduction scope. |
+| `docs/harness/file-lease-revision-binding-study.md` | Archive and forward | Retain #320 measurements and reproduction scope. |
 | `docs/harness/filesystem-enablement-policy.md` | Archive | Keep the historical policy transition. Link current behavior to the filesystem specs. |
 | `docs/harness/filesystem-enforcement-foundation.md` | Archive | Retain the earlier enforcement contract and progression evidence. |
 | `docs/harness/first-use-evidence.md` | Keep | Retain the evidence and scoped claims supporting the current public walkthrough. |
@@ -125,8 +127,8 @@ The first corrections are schema 19 in the migration guide, verified checkpoint 
 | `docs/harness/issue-318-search-completion.md` | Archive | Preserve search acceptance and ext4 enablement evidence. |
 | `docs/harness/issue-319-closeout.md` | Archive | Keep the accepted negative and positive findings scoped to the tested mechanisms. |
 | `docs/harness/issue-319-gate-a.md` | Archive | Keep the Gate A disposition and links to the original evidence pair. |
-| `docs/harness/issue-320-closeout.md` | Archive | Keep the bounded negative result and its evidence chain. |
-| `docs/harness/issue-320-editing-design.md` | Archive | Retain initial alternatives and test conditions with its closeout. |
+| `docs/harness/issue-320-closeout.md` | Archive and forward | Keep the bounded negative result and its evidence chain. |
+| `docs/harness/issue-320-editing-design.md` | Archive and forward | Retain initial alternatives and test conditions with its closeout. |
 | `docs/harness/issue-321-lifecycle-acceptance.md` | Archive | Preserve the composed creation lifecycle evidence and its limits. |
 | `docs/harness/issue-321-native-acceptance.md` | Keep | Keep the active runner-facing evidence reference and reproduction anchors. |
 | `docs/harness/issue-321-owner-profile.md` | Archive | Preserve owner-profile foundation decisions and their delivery boundary. |
@@ -142,11 +144,11 @@ The first corrections are schema 19 in the migration guide, verified checkpoint 
 | `docs/harness/read-broker-abnormal-lifecycle.md` | Archive | Retain lifecycle evidence with worker cleanup and refusal limits. |
 | `docs/harness/read-broker-approved-typed-read.md` | Archive | Preserve the accepted typed-read rationale and fixture evidence. Link current behavior to filesystem-disclosure. |
 | `docs/harness/read-broker-composition-native-acceptance.md` | Archive | Preserve #243 acceptance with its exact revision, limits, and JSON evidence. |
-| `docs/harness/read-broker-feasibility.md` | Archive | Retain the study profile, evidence and ownership rationale. |
+| `docs/harness/read-broker-feasibility.md` | Archive and forward | Retain the study profile, evidence and ownership rationale. |
 | `docs/harness/read-broker-manual-runner.md` | Keep | Keep the live reproduction steps and prerequisites for the study runner. |
 | `docs/harness/read-broker-native-actor.md` | Archive | Retain the actor matrix and evidence format used by historical study comparisons. |
-| `docs/harness/read-broker-owner-integration.md` | Archive | Preserve the reviewed integration rationale and coverage gaps at its revision. |
-| `docs/harness/read-broker-owner-inventory.md` | Archive | Retain the source and runtime inventory with its unverified lifecycle areas. |
+| `docs/harness/read-broker-owner-integration.md` | Archive and forward | Preserve the reviewed integration rationale and coverage gaps at its revision. |
+| `docs/harness/read-broker-owner-inventory.md` | Archive and forward | Retain the source and runtime inventory with its unverified lifecycle areas. |
 | `docs/harness/read-broker-owner-lifecycle.md` | Archive | Retain native lifecycle outcomes and context. |
 | `docs/harness/read-broker-protected-alias-assessment.md` | Archive | Retain policy and evidence history for eligibility decisions. |
 | `docs/harness/read-broker-real-store-native-acceptance.md` | Archive | Keep scoped real-store and outside-directory evidence intact. |
@@ -155,10 +157,10 @@ The first corrections are schema 19 in the migration guide, verified checkpoint 
 | `docs/harness/read-broker-unregistered-read-policy.md` | Archive | Preserve policy options and selection history linked to ADR-0003. |
 | `docs/harness/recursive-listing-design.md` | Archive | Retain design rationale and link active listing behavior to filesystem-disclosure. |
 | `docs/harness/release-readiness-plan.md` | Archive | Index with the v0.14.0 release bundle. Put recurring release steps in release-verification.md. |
-| `docs/harness/release-validation.md` | Archive | Preserve the versioned publication evidence and pending live checks at a stable reference. |
+| `docs/harness/release-validation.md` | Archive and forward | Preserve the versioned publication evidence and pending live checks at a stable reference. |
 | `docs/harness/runtime-file-object-saves.md` | Archive | Retain accepted save/concurrency rationale with ADR-0008 and point to the current specs. |
 | `docs/harness/sandbox-design-proposal.md` | Archive | Keep the historical direction and evidence gates for the scoped feasibility work. |
-| `docs/harness/sandbox-feasibility-study.md` | Archive | Keep reproduction commands with their historical profiles and interpretation. |
+| `docs/harness/sandbox-feasibility-study.md` | Archive and forward | Keep reproduction commands with their historical profiles and interpretation. |
 | `docs/harness/search-files-design.md` | Archive | Keep literal search design rationale and link the current contract to filesystem-disclosure. |
 | `docs/harness/sqlite-named-vfs-prototype-report.json` | Archive | Preserve the measured report alongside its producer documentation. |
 | `docs/harness/sqlite-named-vfs-prototype.md` | Archive | Keep the prototype and interpretation paired with its report. |

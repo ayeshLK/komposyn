@@ -35,10 +35,13 @@ go build -ldflags "-X github.com/ayeshLK/komposyn/plugins/token-logger.Version=$
 
 Upgrade the module dependency to a tagged core release containing the new
 path, and update imports and linker flags together. CLI releases pinned to
-older core versions remain unaffected. The standalone `komposyn-lg` migration
-is a separate follow-up; core's candidate-replacement CLI compatibility check
-is expected to fail until its default branch migrates. The check stays enabled.
-See the [relocation decision](adr/0004-relocate-token-logger-package.md) and
+older core versions remain unaffected. The standalone `komposyn-lg` default
+branch uses [the relocated import](https://github.com/ayeshLK/komposyn-lg/blob/256e84cb55807745611b985d5daa5e45cb1f3b14/cli/core_observer.go#L20).
+Core CI runs the standalone CLI compatibility suite against candidate Core
+changes through a temporary module replacement.
+
+For the history of the move, see the
+[relocation decision](adr/0004-relocate-token-logger-package.md) and
 [consumer investigation and CLI handoff](archive/token-logger-package-relocation.md).
 
 ## Supported core surface
