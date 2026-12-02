@@ -286,7 +286,7 @@ The replacement research steps below apply to staged replacement. The
 has its own effect and final validation. Both paths require separate
 maintainer approval before model-facing enablement.
 
-The [staged replacement mechanism proposal](../harness/editing-replacement-mechanism-proposal.md)
+The [staged replacement mechanism proposal](../archive/harness/editing-replacement-mechanism-proposal.md)
 names a concrete candidate, phase protocol and proof gaps for review. It does
 not accept a primitive, authorize a prototype or change editing availability.
 

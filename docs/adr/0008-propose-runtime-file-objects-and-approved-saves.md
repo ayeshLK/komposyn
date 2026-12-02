@@ -16,9 +16,9 @@ explicit decision.
 This decision applies to the creation boundary only; it does not revise the
 editing, rename or delete requirements in #267 or #315. It is not positive
 evidence for a mechanism and does not reinterpret earlier research under its
-original contract. The [runtime-file-object design](../harness/runtime-file-object-saves.md)
+original contract. The [runtime-file-object design](../archive/harness/runtime-file-object-saves.md)
 records the accepted approval and conflict flow. The [creation mechanism
-proposal](../harness/creation-mechanism-proposal.md) records the separately
+proposal](../archive/harness/creation-mechanism-proposal.md) records the separately
 reviewed implementation mechanism. ADR-0007's editing contract remains in
 force. Accepting this boundary alone did not enable a tool; separate mechanism,
 evidence, owner/scope, and enablement reviews followed.

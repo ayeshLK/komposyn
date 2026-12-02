@@ -6,33 +6,19 @@ eligible provider account. The basic trial does not need a workspace,
 Bubblewrap, or file access. Allow about five minutes after installation and
 provider sign-in; account setup can take longer.
 
-The latest published release checked on 2026-11-29 is **v0.17.0**. Start
-with the [installation guide](../installation.md), then return here. This is
-an experimental terminal experience, with in-memory conversations rather than
-a mature coding assistant. The v0.17.0 binary can conditionally read one exact
-file on an eligible Linux host, but predates directory listing, search,
-creation, and editing. Current `master` source contains those later changes;
-a source build or installed binary must include the relevant merge before the
-capability appears. v0.18.0 is the expected next release, but is not yet
-published. The optional edit trial below therefore requires current source or
-a future release containing PR #367, plus its Linux host checks. Shell and web
-tools are unavailable.
+Start with the [installation guide](../installation.md) for the signed
+[v0.18.0 release](https://github.com/ayeshLK/komposyn/releases/tag/v0.18.0).
+Filesystem trials depend on the host and provider route. The edit trial uses
+a source build containing the read-result ID fix.
 
 ![Historical staged v0.16.0 terminal demonstration: text exchange, update_plan approval, and a three-step temporary plan. Synthetic ChatGPT OAuth profile on Linux amd64; no provider contacted.](demo/first-use.png)
 
 This screenshot records the v0.16.0 interface only; it does not show the
 filesystem capabilities added later in source.
 
-The [demo and verification record](first-use-evidence.md) identifies the staged
-v0.16.0 capture and historical checks separately. The numbered instructions
-below guide a current install through text, plan and clarification, with
-optional Linux filesystem trials where the installed build and host support
-them. A real model's wording and tool choices can differ. The latest release
-is v0.17.0; it predates listing, search, creation, and editing. Merged source
-contains these changes, but a published binary offers them only after a release
-built from source containing each change. See the
-[capability matrix](capability-availability.md) for route evidence, host gates,
-and acceptance limits.
+The [demo and verification record](first-use-evidence.md) records the staged
+capture and historical checks. The [capability matrix](capability-availability.md)
+distinguishes the signed release, current source, and scoped evidence.
 
 ## 1. Start and choose a model
 
@@ -66,11 +52,9 @@ requests do not switch your account or billing route automatically.
 | Continue with ChatGPT | Responses, separate plan authorization | `update_plan` and `request_user_input` for models in the selected profile's account catalog; live verified on one account/model | Same host-gated capabilities for catalog-listed models; live exact-file read verified on one host, edit not live-provider tested |
 | Unknown/unsupported route | No compatibility guarantee | Unavailable | Unavailable |
 
-This table describes current `master`, not every installed binary. Released
-v0.17.0 includes conditional reads but not listing, search, creation, or editing.
-Those later capabilities require a source build containing their changes or a
-published binary built from such a source revision. Ordinary chat and supported
-conversation tools work on Linux, macOS, and Windows without a read backend.
+The v0.18.0 release includes these conditional filesystem capabilities.
+Ordinary chat and supported conversation tools run on Linux, macOS, and
+Windows without a read backend.
 Native read evidence is limited to recorded
 Linux amd64/Bubblewrap 0.9.0 profiles; arm64 builds and macOS/Windows tests do
 not establish filesystem enforcement. The ChatGPT OAuth live results are
@@ -122,8 +106,7 @@ model. `/permissions` remains reachable without losing the answer draft.
 
 ## 4. Optionally disclose one synthetic Linux file
 
-The v0.17.0 release includes the conditional read capability. Later releases
-or source builds must still pass the same host checks. The release installer
+The v0.18.0 release includes conditional reads on eligible Linux hosts. The release installer
 does not install Bubblewrap. The read path requires a
 trusted system executable at `/usr/bin/bwrap`, usable namespaces and seccomp,
 and successful host inspection and owner registration. KompoSyn does not
@@ -172,15 +155,15 @@ secrets. Approved contents leave your machine for the displayed provider and
 may recur in later requests in that valid conversation without another read.
 Approval binds the opened object; concurrent renames mean it does not promise
 continuous containment beneath the live root pathname. Do not approve
-sensitive files. See [data handling](phase-one-security.md) and the
+sensitive files. See [data handling](../../SECURITY.md#experimental-chat) and the
 [native evidence limits](issue-215-completion-tracking.md).
 
 ## 5. Optionally edit one synthetic Linux file
 
-This section requires a source build containing PR #367 or a published release
-built from source containing that change. For the source build command in
-step 1, use a checkout at `master` or another revision containing PR #367.
-The v0.17.0 binary cannot edit files. Editing is offered only on Linux amd64
+Use the source build command in step 1 with a checkout containing
+[PR #371](https://github.com/ayeshLK/komposyn/pull/371). The signed v0.18.0
+build predates the fix that puts the retained read ID in the structured result
+body. Editing is offered only on Linux amd64
 when the startup mutation scope is on local ext4, trusted Bubblewrap descriptor
 binding is available, and live owner
 coverage, scope identity, policy, Service, and cleanup checks pass. The selected

@@ -19,7 +19,9 @@ Start in the launch directory without a blocking folder-confirmation dialog;
 show it clearly in chat. `/cd <path>` changes it directly. Remove `/fs-root`
 and do not introduce a separate file-reading toggle. Each read requires approval.
 
-Implemented by #276 launch-directory initialization and #277 `/cd` navigation.
+See [spec #275](https://github.com/ayeshLK/komposyn/issues/275),
+[#276 launch-directory initialization](https://github.com/ayeshLK/komposyn/issues/276),
+and [#277 working-directory navigation](https://github.com/ayeshLK/komposyn/issues/277).
 Directory state remains run-local; changing it alone preserves still-valid
 conversation and file-derived context while model/provider changes continue to
 invalidate destination-bound authority.

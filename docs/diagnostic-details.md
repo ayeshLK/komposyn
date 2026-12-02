@@ -1,5 +1,12 @@
 # Persisted diagnostic details
 
+The [diagnostics spec](../openspec/specs/token-logger/diagnostics/spec.md) defines local diagnostic behavior and review semantics.
+
+Use the [diagnostics API reference](diagnostics-contract-v1.md#instrumented-operations)
+for observer coverage and correlation. Persisted findings come from trusted
+Core operation results, independently of whether an observer is enabled or
+has capacity.
+
 The core exposes a bounded, local inspection model alongside the legacy
 diagnostic API. Use `Store.ListDiagnosticDetails`,
 `Store.InspectDiagnosticDetail`, and `Store.ReviewDiagnosticDetail` after

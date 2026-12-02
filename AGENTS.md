@@ -18,13 +18,14 @@ Do not add a nested module or independently version core packages. Release
 Please owns one repository-wide version for core source and experimental
 `komposyn` binaries. The production `komposyn-lg` CLI remains independently
 versioned and depends on a tagged core release. Keep the dependency one-way.
-Keep this chat and its role-specific plugin contracts experimental. The
-scoped experimental tool-use milestone in issue #198 may add in-memory,
-host-authorized tools under its reviewed boundaries. Do not add projects,
+Keep this chat and its role-specific plugin contracts experimental. Preserve
+the reviewed scopes for in-memory, host-authorized tools. Do not add projects,
 sessions, tasks, persistent conversations, MCP, subagents, a marketplace, or
 a universal plugin API.
 Read [docs/vision.md](docs/vision.md), [docs/architecture.md](docs/architecture.md),
 and [docs/harness/README.md](docs/harness/README.md).
+For implementation changes, read the relevant [OpenSpec capability](openspec/specs/)
+and its active change artifacts.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md),
 [LICENSE](LICENSE), and [NOTICE](NOTICE) before changes. Inspect the worktree
@@ -65,9 +66,8 @@ declaration.
 - Harness protocol transport is owned by the standalone CLI. Core changes that
   affect event or schema compatibility must preserve its published protocol-v1
   semantics and be reviewed with the CLI compatibility checks.
-- The experimental chat sends submitted text and, only after the scoped
-  issue #198 milestone is implemented, approved tool results to the selected
-  provider. Messages, tool activity, permissions, selection, continuation
+- The experimental chat sends submitted text and approved tool results to the
+  selected provider. Messages, tool activity, permissions, selection, continuation
   data, discovery, and request usage remain in memory. Persist only validated
   auth profiles and UI settings. Do not open a chat database, require a
   workspace, or route through a session runtime.
@@ -121,7 +121,8 @@ public code without secrets or write permissions.
 
 ### Issue tracker
 
-Issues and specs live in GitHub Issues for ayeshLK/komposyn. See `docs/agents/issue-tracker.md`.
+Use [GitHub Issues](docs/agents/issue-tracker.md) for discussion and tracking.
+Use [OpenSpec main specs](openspec/specs/) for reviewed behavior.
 
 ### Triage labels
 

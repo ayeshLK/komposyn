@@ -22,7 +22,7 @@ runtime. Read the [trial evidence](docs/harness/first-use-evidence.md) so staged
 UI captures, source-build live checks, released behavior, and proposals stay
 distinct. User-facing behavior changes require corresponding documentation
 updates in the same change; the manual
-[biweekly content review](docs/devrel-content-plan.md#ongoing-documentation-review)
+[biweekly documentation review](docs/contributing/documentation-review.md)
 catches remaining drift. Use the [manual review procedure and reusable issue
 body](docs/contributing/documentation-review.md) to record evidence and assign
 the next review.
@@ -60,6 +60,11 @@ founding [issue #41](https://github.com/ayeshLK/komposyn/issues/41) before
 proposing broader platform architecture.
 
 ## Development and validation
+
+For a behavior change, start from the relevant [main spec](openspec/specs/)
+and capture the proposed requirements and verification in an
+[OpenSpec change](docs/contributing/development.md#specification-workflow).
+Link the GitHub issue when one exists.
 
 Requires Go 1.26.11 or newer. The normal gate is:
 

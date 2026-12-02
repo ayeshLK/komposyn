@@ -12,8 +12,9 @@ Do not create the first review before the prerequisite content rollout is
 published and [metadata/public-journey rollout #304](https://github.com/ayeshLK/komposyn/issues/304)
 is complete. In particular, [#305](https://github.com/ayeshLK/komposyn/issues/305)
 remains open until its assigned review and publication evidence exist; a
-committed template alone does not satisfy it. Track rollout status in the
-[content plan](../devrel-content-plan.md#ongoing-documentation-review).
+committed template alone does not satisfy it. Track rollout status in
+[#304](https://github.com/ayeshLK/komposyn/issues/304) and review setup in
+[#305](https://github.com/ayeshLK/komposyn/issues/305).
 
 ## First review after publication
 
@@ -62,7 +63,7 @@ printf '%s\n' "$REVIEW_URL"
 Verify the returned issue's assignee, concrete due date, checklist, evidence
 fields, and recurrence instructions with `gh issue view "$REVIEW_URL"`.
 Record the actual publication timestamp, revision, publication URL, first due
-date, owner, and returned review URL in #305 and the content plan. For the issue
+date, owner, and returned review URL in #305. For the issue
 record, prepare and inspect `/tmp/komposyn-review-setup-evidence.md` containing
 those values and any overdue status, then run:
 
@@ -71,9 +72,8 @@ gh issue comment 305 --repo ayeshLK/komposyn \
   --body-file /tmp/komposyn-review-setup-evidence.md
 ```
 
-Reconcile the content plan's pending review-setup status in a reviewed change.
-Only then assess #305's acceptance criteria for closure. Future review cycles
-remain ongoing maintenance.
+Use the recorded evidence to assess #305's acceptance criteria for closure.
+Future review cycles remain ongoing maintenance.
 
 ## Reusable first and subsequent review body
 

@@ -1,6 +1,9 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Use GitHub Issues for discussion, triage, and tracking in `ayeshLK/komposyn`.
+Reviewed behavioral requirements live in the [OpenSpec main specs](../../openspec/specs/).
+Link the issue to its OpenSpec change or PR when applicable. Use the `gh` CLI
+for issue operations.
 
 ## Conventions
 

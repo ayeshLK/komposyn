@@ -17,4 +17,4 @@ flag inside the current child user namespace. Startup races and inherited
 approval/control handles remain inside the proof obligation: if startup or
 confinement fails, reject this candidate before building the broader workflow.
 The accepted decision is the research direction, not mechanism safety or tool
-enablement. See the [#319 design and rejection gates](../harness/creation-isolation-design.md).
+enablement. See the [#319 design and rejection gates](../archive/harness/creation-isolation-design.md).

@@ -1,5 +1,10 @@
 # Standalone CLI compatibility and coordinated security releases
 
+The [storage spec](../openspec/specs/token-logger/storage-and-migrations/spec.md)
+records candidate Core compatibility obligations. The
+[standalone installation guide](https://github.com/ayeshLK/komposyn-lg/blob/master/docs/installation.md)
+owns production executable upgrades and local data preservation guidance.
+
 KompoSyn Core is the reusable library module, and this repository also prepares
 the experimental temporary-chat `komposyn` binary under the same Release Please
 version. The standalone [`komposyn-lg`](https://github.com/ayeshLK/komposyn-lg)
@@ -25,10 +30,9 @@ Review core changes that may affect the CLI for:
 Core candidate CI clones the public CLI without credentials, replaces the core
 module only in that temporary clone, and runs the CLI tests with read-only
 permissions. It does not commit a `replace` directive or require cross-repo
-write access. Normal CLI CI tests its pinned core dependency. The standalone
-minimum supported version and current pin are both v0.7.0; the CLI job is not
-duplicated for identical versions. If those versions diverge, explicitly test
-both before widening the documented compatibility range.
+write access. Normal CLI CI tests its pinned core dependency. Consult the
+standalone module and its release policy for its current pin and compatibility
+range. Test distinct minimum and current versions before widening that range.
 
 ## Coordinated security releases
 

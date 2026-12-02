@@ -1,5 +1,7 @@
 # Pricing catalog maintenance
 
+The [pricing and reports spec](../openspec/specs/token-logger/pricing-and-reports/spec.md) defines estimate selection, provenance, and report semantics.
+
 The library ships a small offline public API list-price catalog at
 `plugins/token-logger/pricing-catalog.json`. It is data, not a live
 provider feed. Its coverage is deliberately narrow: exact model IDs, token

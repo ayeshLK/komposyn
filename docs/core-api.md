@@ -1,5 +1,11 @@
 # Token Logger core API
 
+[Token Logger main specs](../openspec/specs/token-logger/) define observable library behavior.
+
+See the [security policy](../SECURITY.md#token-logger-core) for Core data
+handling and the [architecture guide](architecture.md#component-boundaries)
+for the boundary with the production CLI.
+
 The root Go module remains `github.com/ayeshLK/komposyn`; the reusable core is
 the `plugins/token-logger` package. It has no dependency on the CLI.
 This document records the supported adapter surface for the current pre-1.0
@@ -33,7 +39,7 @@ older core versions remain unaffected. The standalone `komposyn-lg` migration
 is a separate follow-up; core's candidate-replacement CLI compatibility check
 is expected to fail until its default branch migrates. The check stays enabled.
 See the [relocation decision](adr/0004-relocate-token-logger-package.md) and
-[consumer investigation and CLI handoff](token-logger-package-relocation.md).
+[consumer investigation and CLI handoff](archive/token-logger-package-relocation.md).
 
 ## Supported core surface
 

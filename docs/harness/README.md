@@ -29,8 +29,8 @@ in KompoSyn; an Anthropic connection requires an API key. OpenAI offers a
 separate choice between ChatGPT sign-in and an API key.
 
 For a short guided trial, start with the [five-minute walkthrough](first-use.md),
-including the provider/auth/platform table and read-disclosure limits. It
-targets experimental v0.16.0. The [demo and verification record](first-use-evidence.md)
+including the provider/auth/platform table and read-disclosure limits. Its
+illustration comes from experimental v0.16.0. The [demo and verification record](first-use-evidence.md)
 separates staged UI captures, prior source-build live evidence, and pending
 current-release live validation.
 
@@ -72,222 +72,29 @@ For headless configuration inspection, run `komposyn --check`. `--auth-file`
 and `--settings-file` select alternate paths for tests or isolated runs; they
 do not accept credential values. Startup creates no chat database.
 
-The auth and settings stores expose a host-owned protection hook. The shipped
-chat wires those stores to a host sandbox composition before loading their
-contents. The six-clause bounded exact-file disclosure policy is accepted, and
-Stages 1–5 plus the Stage 6 runner/lifecycle implementation are merged.
-The read-focused #215 milestone is closed after reviewed shipped-worker snapshot
-and study-worker descriptor evidence on the recorded Linux amd64/Bubblewrap
-0.9.0 environment. See the [closure and evidence limits](https://github.com/ayeshLK/komposyn/issues/215#issuecomment-6771210816).
-The focused `read_file` capability is now wired to the retained Linux worker
-path on explicitly supported client-tool routes when the trusted Bubblewrap
-backend and all lifecycle interfaces are available. Relative read requests are
-resolved against the working directory. Individually approved exact targets may
-be outside it when host eligibility checks permit; the approval shows the
-resolved target and provider destination and identifies outside targets. Each
-read requires a separate explicit once approval naming the provider/model/profile.
-The bytes are sent to that provider and may recur in the same valid conversation;
-approval does not permit a second read. Choosing or changing the working
-directory grants no read access.
-Auth/settings protected identities remain denied;
-provider-source reads, unavailable backends, and unsupported routes remain
-unavailable. Creation remains separately gated to its measured profile. Merged
-PR #367 extends `apply_patch` with single-file editing on the same Linux amd64,
-local-ext4, trusted Bubblewrap descriptor-bind profile. Creation keeps its
-`{"path":"relative/file","content":"..."}` request and refuses an existing
-destination. Editing uses
-`{"read_call_id":"...","old_text":"...","new_text":"..."}`; the host
-derives target and original bytes from the complete `read_file` result approved
-in the same conversation and provider destination. The old text must match
-exactly once. Before execution, the approval shows the exact target and
-complete diff and requires an explicit once decision. A missing, renamed,
-replaced, or changed target at the final check requires a fresh
-approved read and proposal. The retained file is rewritten in place; an
-interrupted write can leave partial or unknown content. A detected post-release
-name change is reported separately. There is no replay or rollback. Other
-mutations and shell remain unavailable. The edit acceptance passed on the
-supported Ubuntu/ext4 profile with a scripted provider, normal chat dispatch,
-and the real Bubblewrap worker; it does not establish live-provider or
-cross-platform acceptance. See the [#322 closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157). The launch directory is shown as the working
-directory and is the base for relative read requests; it does not grant read
-permission.
+## Filesystem tools
 
-A successful `read_file` result may include its complete contents without a
-`read_call_id`. Such a result is available for discussion but cannot authorize
-an edit. Only the current receipt ID can be proposed: a later eligible read
-replaces the prior receipt, and consumption, expiry, or invalidation makes an
-ID stale. Request a fresh explicitly approved read when no current ID is
-available. Scoped native acceptance for outside-working-directory reads is
-complete under [issue #278](https://github.com/ayeshLK/komposyn/issues/278),
-with the trusted run pinned to `434542a9d77f202c94182867974afe27bf0b86c6` and
-archive SHA-256 `7190ef4e90f86716bc20f91e3bb7131a3dd75c8a5c6f86ea2f6e6876081b9b9b`.
-Six broader study cases remain inconclusive and one remains unavailable; this
-does not establish general sandbox or production readiness. See the [#278
-evidence record](https://github.com/ayeshLK/komposyn/issues/278#issuecomment-6798370362),
-[composition admission and sandbox service](composition-admission-sandbox-service.md),
-[protected owner integration boundary](read-broker-owner-integration.md), and
-[real-store native acceptance criteria](read-broker-real-store-native-acceptance.md).
-The closure disposition, follow-up boundaries and Stage 6 evidence
-contract are in the [#215 closure and acceptance record](issue-215-completion-tracking.md).
-The integrated native feasibility runner covers recursive listing options,
-nested ignore/glob behavior, entry/output limits, descendant
-movement/replacement, owner rotation, mount boundaries and worker cleanup. The
-accepted run and profile-specific limits are in the [#317 completion and
-evidence matrix](issue-317-completion-tracking.md); runner and reproduction
-details are in the [Stage 6 runner guide](issue-215-stage6-runner.md).
-The bounded `search_files` implementation, merged-source native acceptance,
-and ext4-scoped availability are tracked in the [#318 search completion
-record](issue-318-search-completion.md).
+See the [capability matrix](capability-availability.md) for route, platform,
+and release prerequisites. The working directory resolves relative disclosure
+requests. Use `/cd <path>` to change it within the current run. It accepts
+absolute and relative paths, spaces, Unicode, and home shorthand. The change
+preserves the conversation and grants no file access.
 
-Use `/cd <path>` in chat to change the working directory for future relative
-file requests. The path may be absolute or relative to the current working
-directory; `~` expands to your home directory. Paths with spaces and Unicode
-are accepted as written. A directory change preserves the current
-conversation and does not grant read permission. The working directory only
-provides relative-path context; it does not set the read-eligibility boundary.
-The terminal also shows the trusted launch directory as a separate, fixed
-creation scope. `/cd` and conversation reset do not change that scope. This is
-informational only; selecting or displaying a directory grants no access or
-write permission. Creation is registered by the merged source only for Linux
-amd64 with a retained local ext4 startup scope and trusted Bubblewrap
-`ro-bind-fd` worker profile. A source build from merged master can expose it
-when the selected provider route supports client tools and host/profile checks
-pass. Registration
-does not establish current owner, scope, or cleanup readiness; the Service
-checks those again for each operation. Distributed binaries contain creation
-only when built from a release that includes the merge; merge alone does not
-publish a release. Existing reads keep their independent target and approval
-rules.
+Each read, listing, or search names the approved target and provider
+destination. Eligible exact-file reads can target an object outside the
+working directory. Creation and editing use the separate fixed startup
+mutation scope, which `/cd` does not change. The host presents the exact target
+and content or diff for once approval. Editing also requires a current
+receipt from a complete approved read. Check `/help` for host and route
+availability before trying a tool.
 
-Mutation design is tracked separately in
-[issue #267](https://github.com/ayeshLK/komposyn/issues/267).
-The source-level `F_SETLEASE(F_WRLCK)` candidate observations and their limits
-are recorded in the [existing-file edit feasibility study](file-lease-revision-binding-study.md).
-The scoped negative research disposition for existing-file editing was
-accepted when #320 closed on 2026-11-19 after PR #340. That closeout records
-the evidence available at that date; PR #367 later implemented a separate
-bounded in-place edit path. See the [#320 closeout record](issue-320-closeout.md).
-Its accepted design boundary is recorded in
-[ADR-0010](../adr/0010-propose-approved-entry-replacement-for-file-editing.md).
-Creation has an accepted boundary and reviewed bounded
-stage/no-replace mechanism, and PR #359 merged the profile-gated shipping
-composition. See the [mutation deferral and resumption conditions](mutation-deferral.md).
-Discovery remains delivered in its supported profiles. The #320 disposition
-predates the mechanism later implemented by PR #367. Current source builds can
-register its bounded single-file edit on Linux amd64/local ext4 with trusted
-Bubblewrap descriptor binding after live host checks. Tagged binaries include
-editing only when built from a release containing the merge. Milestone #315 is
-closed; #267 tracks broader mutation work. The accepted [editing boundary
-record](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
-supersedes only ADR-0007's exact-object and strict revision-at-effect
-requirements; PR #367 implements the accepted bounded in-place profile.
-
-The [editing mechanism proposal](editing-replacement-mechanism-proposal.md)
-compares concrete replacement primitives and specifies a candidate protocol,
-metadata/cleanup proof gaps, completion inspection and one bounded internal
-retry. It remains a historical design record for the staged-replacement
-candidate; merged PR #367 instead implements the accepted bounded in-place
-rewrite path. See its implementation and native evidence in the [#322
-closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157).
-
-The [runtime file object and approved-save decision](runtime-file-object-saves.md)
-records the accepted creation boundary from merged PR #343: coordinate runtime
-objects, request save-time approval and require fresh decisions for detected
-conflicts, with an explicit residual external-write race. The
-[creation mechanism proposal](creation-mechanism-proposal.md) records the Linux
-stage-plus-no-replace mechanism accepted through PRs #346–#349. The [creation integration protocol](creation-integration-protocol.md)
-records the read barrier, owner-coverage contract, and typed approval path
-implemented and enabled on the supported profile through PR #359. The earlier
-disposable prototype has behavioral lifecycle evidence recorded in
-[issue-321 lifecycle acceptance](issue-321-lifecycle-acceptance.md) and historical
-scoped native evidence. The accepted [startup-directory creation scope decision](../adr/0009-startup-directory-creation-scope.md)
-selects the fixed CLI startup directory and existing subdirectories, with
-composition-owned protected-resource coverage and per-file once approval.
-The gated owner/scope implementation is merged in PRs #352–#354. The PR #355
-candidate has 17 measured native cases on trusted Linux amd64/ext4 with
-Bubblewrap `ro-bind-fd`. After PR #356 corrected the mount fixture's root
-generation, an exact-candidate rerun again measured 17 passes; the supplied
-scope had no pre-existing nested mount, leaving that case unavailable and the
-aggregate `native_unavailable`. A follow-up on exact current-master source
-`c0af7cda7bbbce3de289367af9e468ea8bea73df` measured all 18 cases passing,
-including refusal at a real nested-mount boundary; see the [issue #321 native
-acceptance record](issue-321-native-acceptance.md#nested-mount-boundary-follow-up).
-PR #359 wires normal chat to register creation only on the measured
-host/startup profile. Its exact activation path has complete native acceptance:
-all 18 cases passed, including mount-boundary refusal. The complete
-[exact-candidate native record](issue-321-native-acceptance.md#shipping-composition-candidate-mount-boundary-follow-up-2026-11-25)
-preserves the full provenance and profile limits. PR #359 merged as
-`32ae327bd44e4581fbf65933f7f5b02afb9ad67c`; this is source delivery, not a
-new binary release. Creation remains unavailable on other profiles and when
-live owner, scope, policy, service, or cleanup checks fail.
-
-The experimental named SQLite VFS read-only probe and its writable/SHM
-limitations are documented in the [named VFS feasibility prototype](sqlite-named-vfs-prototype.md).
-The separate Linux/amd64 generated-ABI write-barrier experiment is documented
-in the [writable object-barrier prototype](sqlite-writable-object-barrier-prototype.md).
-It is an isolated synthetic study and does not enable writes in KompoSyn stores.
-The follow-up study of modernc SQLite's WAL shared-memory open, pin and mapping
-order—and why its raw syscall hook is not a production authorization API—is in
-the [WAL/SHM feasibility report](sqlite-wal-shm-feasibility.md).
-The proposed owner-aware exact-object callback contract, coordination order,
-Token Logger route coverage, and future acceptance matrix are in the
-[SQLite owner-aware hook design](sqlite-owner-aware-hook-contract.md). This is
-design-only; production SQLite owner integration and filesystem tools remain
-unavailable.
-
-The proposed first sandbox composition, trusted owner coverage states,
-unknown-data refusal boundary and staged typed-read path are described in the
-[initial sandbox composition design](initial-sandbox-composition.md). The
-auth/settings lifecycle and pre-consumption admission seam are implemented in
-the [composition admission and sandbox service](composition-admission-sandbox-service.md).
-Generic filesystem access remains closed except for the separately gated,
-once-approved exact-file, bounded directory-listing, and profile-gated
-single-file creation capabilities.
-The reviewed #243 native service-fixture result, its provenance, and the
-checkout-safe reproduction runner are recorded in
-[composition native acceptance](read-broker-composition-native-acceptance.md)
-and [`scripts/native-acceptance/`](../../scripts/native-acceptance/README.md).
-The accepted unregistered exact-file policy and implementation stages are
-recorded in the [read implementation plan](read-broker-unregistered-read-implementation-plan.md).
-Recursive listing and its explicit filters are supported only on trusted Linux
-amd64 with Bubblewrap's measured `ro-bind-fd` worker-image bind mode, successful
-fixed-worker composition, and a supported client-tool route. Other architectures
-and bind modes remain unavailable. Every listing requires once approval for the
-exact directory, effective options, and provider destination. Broad reads,
-other mutations, and shell remain unavailable. Existing-file editing is
-separately conditional on the merged PR #367 composition and its profile gates;
-tagged binaries require a release containing the merge. Creation is a separate
-once-approved capability limited to the supported profile below.
-
-The issue #316 `list_files` capability lists one selected directory level,
-with hidden and `.git` names omitted, bounded
-`.gitignore` rules applied, symlinks left unfollowed, and protected aliases
-filtered before provider disclosure. Unavailable backend or owner coverage
-keeps it unavailable; there is no fallback. Its fixed limits are 10,000
-examined entries, 1,000 returned names, 64 KiB of result content, and five
-seconds. A result carries examined/returned counts and an `incomplete` flag.
-The Stage 6 study includes synthetic checks for directory movement and
-replacement, protected hardlink aliases, owner rotation before provider
-handoff, worker cleanup, and a real bind-mounted child directory. The mount
-case creates a separate outer user and mount namespace, verifies distinct
-mount IDs, and confirms that listing exposes only the direct mountpoint name,
-not the mounted directory's marker. The outer fixture supplies a
-digest-checked copy of the already trusted Bubblewrap binary by file descriptor
-and has Bubblewrap create it at a namespace-root-owned path. The nested worker
-inherits the fixture's already established user and network namespaces while
-retaining private mount, PID, IPC, and UTS namespaces. The outer fixture grants
-`CAP_SYS_ADMIN` only inside its isolated user namespace to establish those
-nested namespaces. This study-only launch omits `--unshare-user`,
-`--disable-userns`, and `--unshare-net`; the nested worker drops capabilities,
-then its post-bootstrap seccomp denies network calls, `unshare`, `setns`, and
-process-like `clone`. The report records these profile differences. This
-exception is limited to the disposable mount-boundary study. A parallel search
-fixture puts matching content below a distinct mounted child and verifies that
-recursive search excludes it while returning an unmounted matching control.
-The report retains backend trust diagnostics when a check refuses. These cases
-require a trusted-host run against the exact clean commit; if the outer
-namespace cannot be established, the mount result is recorded unavailable and
-listing remains disabled. No cross-platform support is claimed.
+The behavioral contracts are in the [filesystem disclosure spec](../../openspec/specs/experimental-chat/filesystem-disclosure/spec.md),
+[creation spec](../../openspec/specs/experimental-chat/approved-file-creation/spec.md),
+and [editing spec](../../openspec/specs/experimental-chat/approved-file-editing/spec.md).
+The [historical index](../archive/README.md) collects feasibility studies and
+acceptance evidence. The [Stage 6 runner](issue-215-stage6-runner.md) and
+[creation runner guide](issue-321-native-acceptance.md) preserve reproduction
+instructions.
 
 ## Local configuration
 
@@ -421,13 +228,9 @@ Responses route support these tools. Runtime can select only OAuth models
 returned by that account's catalog; the live cycle below covers one account
 and model. When the trusted Linux read backend is
 available, supported routes may additionally advertise `read_file` as described
-above. One-file creation is separately available in merged source only on
-Linux amd64/local ext4 with trusted Bubblewrap `ro-bind-fd` and passing live
-owner, scope, policy, service and cleanup checks; tagged binary availability is
-separate. See the [creation lifecycle and evidence record](issue-321-lifecycle-acceptance.md).
-Existing-file editing is registered by the merged PR #367 composition only
-when its host/profile checks pass; tagged binaries include it only when built
-from a release containing the merge. Process and network tools remain
+above. Creation and editing are conditionally available on their reviewed Linux
+profiles. See [capability availability](capability-availability.md) for the
+differences between current source and the signed release. Process and network tools remain
 unavailable. OpenAI requests set
 `store: false`; Anthropic requests use Messages. OpenAI API-key
 requests retain the configured output-token bound and encrypted reasoning
@@ -645,7 +448,7 @@ Discovery and chat use the same profile-resolution registry; status inspection
 returns sanitized connection and permission metadata without refreshing or
 resolving secrets. Login progress is typed and UI-independent, and sensitive
 authorization URLs are delivered only to an injected browser-opening
-capability. See the [Phase 2 auth boundary](phase-two-auth-boundary.md).
+capability. See the [auth spec](../../openspec/specs/experimental-chat/provider-auth-and-models/spec.md).
 - `internal/harness/model/` aggregates discovery and temporary selection.
 - `internal/harness/runtime/` coordinates in-memory requests and replay-safe
   history without opening a database.
@@ -655,92 +458,14 @@ capability. See the [Phase 2 auth boundary](phase-two-auth-boundary.md).
 The JSON Schemas and runtime validation are versioned independently of Token
 Logger's database schema. No chat or usage history is written to Token Logger.
 
-See [phase-one architecture](phase-one-architecture.md),
-[security notes](phase-one-security.md), and the
-[phase-one acceptance status](phase-one-status.md). The final
-[issue #164 acceptance matrix](issue-164-acceptance.md) maps the remaining
-reliability, lifecycle, UI, and platform checks to their test evidence and
-records unverified cases and explicit limits.
+See [architecture](../architecture.md) and [security policy](../../SECURITY.md#experimental-chat)
+for current boundaries. The [historical index](../archive/README.md) links the
+phase-one and issue #164 acceptance records.
 
 Implementation follows the official [Sign in with ChatGPT open-source flow](https://developers.openai.com/siwc/token-sharing-open-source),
 [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations),
 [account and session guidance](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions),
 and [UI/UX guidance](https://developers.openai.com/siwc/ui-ux-guidelines).
-# Filesystem enforcement foundation
-
-KompoSyn conditionally registers the bounded Linux filesystem capabilities
-`read_file`, `list_files`, and `search_files`, each gated on its reviewed
-trusted Bubblewrap profile and complete host-owned lifecycle. Search is
-restricted to the measured Linux amd64 descriptor-bind profile and ext4 target
-directories. These tools follow the approved opened-object contract; concurrent
-namespace changes mean it does not promise strict live pathname containment.
-Creation and existing-file editing are separately available in source on their
-measured profiles. Editing requires Linux amd64/local ext4, trusted Bubblewrap
-descriptor binding, the fixed startup mutation scope, a supported route, and
-live owner/scope/policy/service/cleanup checks. Tagged binaries include these
-capabilities only when built from releases containing the relevant merges.
-Other filesystem mutations and shell remain unavailable.
-See the [filesystem enforcement foundation](filesystem-enforcement-foundation.md)
-and [enablement policy and evidence](filesystem-enablement-policy.md) for
-guarantees, counterexamples, protected-path policy proposals, root-selection
-UX proposals, and requirements for any later tool enablement.
-The [Linux sandbox feasibility study](sandbox-feasibility-study.md) is
-disposable research infrastructure only; its native tests are separate from Go
-unit/race tests. Read evidence is limited to the specifically recorded native
-environment; it does not establish mutation or shell enforcement. The
-[sandbox direction and implementation gates](sandbox-design-proposal.md) record
-the later object-authority target and distinguish it from the historical strict
-pathname-containment gate in the earlier policy.
-
-The [issue #319 Gate A report](issue-319-gate-a.md) records the selected
-creation-broker startup and confinement investigation. Its synthetic
-pre-protection descriptor control found that a proc-fd opened before a
-dumpability transition remains usable afterward; the capture host was
-ineligible for Yama mode 2/3 acceptance. Creation remains unavailable, and no
-Gate B work is authorized by that report. This describes the #319 investigation
-only; a different reviewed creation mechanism and supported-profile activation
-were delivered later in PR #359.
-The [accepted #319 research closeout](issue-319-closeout.md) consolidates the
-direct-create, `O_TMPFILE`, and Gate A counterexamples without claiming that
-all unprivileged creation is impossible. The independent [initial #320 editing
-design](issue-320-editing-design.md) records why current file-lease evidence
-does not provide revision-bound edit authority. Issue #319 is closed as
-negative research; #320 is closed as scoped negative editing research. The
-creation conclusions apply to those candidates at their measured revisions;
-PR #359 later delivered creation in source for its documented profile. Editing
-was unavailable under #322 when this research was recorded. PR #367 later
-implemented and natively accepted the bounded in-place path on its documented
-profile; current-source eligibility remains profile-gated, and tagged binaries
-require a release containing the merge. See the current [#322 edit closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157)
-for implementation and native acceptance. The [editing-boundary ADR](../adr/0010-propose-approved-entry-replacement-for-file-editing.md)
-records the earlier design boundary and supersedes ADR-0007's exact-object and
-strict revision-at-effect requirements; it selects no mechanism or enablement. The decision records are [accepted
-ADR-0006](../adr/0006-proposed-negative-closeout-for-tested-file-creation-candidates.md)
-and [ADR-0007](../adr/0007-proposed-exact-revision-bound-file-editing-contract.md).
-
-The [brokered read feasibility harness](read-broker-feasibility.md) provides an
-experimental host-owned protected-object registry and fixed Bubblewrap worker.
-The memory-chat host composition now uses that coordinator for auth/settings
-registration and cleanup, but its independent unknown-data gate refuses generic
-reads before descriptor release. The study command's bounded separate-process
-namespace actors cover selected-root and parent relocation, target replacement,
-a late protected alias, and a moved protected directory child. Those source
-scenarios do not count as native evidence until the selected revision runs with
-a trusted Bubblewrap backend. Protected-owner rotation, mount boundaries, a
-protected-ancestor race, and descendant cleanup remain limited or pending in
-that historical study. Current source separately enables conditional reads,
-listing and search under their operation-specific Stage 6 boundaries above.
-See the [scenario matrix](read-broker-native-actor.md)
-and follow the [manual read-broker runner guide](read-broker-manual-runner.md) to produce a
-bounded, checksummed archive from a normal Linux host terminal.
-The [owner inventory and admission note](read-broker-owner-inventory.md)
-records the Token Logger/provider lifecycle gaps and explains why a complete
-synthetic fixture profile does not establish production coverage.
-The [issue #321 production owner-profile foundation](issue-321-owner-profile.md)
-records the fixed trusted chat owner declarations and startup-scope snapshot.
-PR #359 merged the profile-gated creation registration in source; live scope
-identity and movement checks remain authoritative for each operation.
-
 ## Native study prerequisite
 
 The brokered-read study is experimental. Both its native worker and the

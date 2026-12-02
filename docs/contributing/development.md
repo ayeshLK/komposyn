@@ -5,6 +5,15 @@
 Install Go 1.26.11 or newer, clone the repository, and work from a feature
 branch. This is the root module `github.com/ayeshLK/komposyn`.
 
+## Specification workflow
+
+Locate the capability in [OpenSpec main specs](../../openspec/specs/). Record
+proposed behavior and its scenarios in a change under `openspec/changes/`.
+Use `openspec status --change <name>` to check planning artifacts and
+`openspec validate <name> --strict` to check the delta. Compare the
+implementation and tests with the scenarios before archiving the reviewed
+change. Keep the GitHub issue for discussion and tracking.
+
 ## Useful commands
 
 ```sh

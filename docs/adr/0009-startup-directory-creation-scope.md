@@ -87,7 +87,7 @@ ordinary user files in the selected project; KompoSyn does not automatically
 delete or relocate them.
 
 It also revises the creation-only unknown-root eligibility requirement in
-the [integration protocol](../harness/creation-integration-protocol.md). A
+the [integration protocol](../archive/harness/creation-integration-protocol.md). A
 complete composition-owned manifest is still required for applicable owners,
 but the absence of a machine-wide inventory or classification of unrelated
 project entries is not itself a reason to reject creation. There is no
@@ -164,7 +164,7 @@ Archive SHA-256:
 The [native record](../harness/issue-321-native-acceptance.md) preserves its
 manifest/report hashes and historical failures. That run predates PR #349's
 coordinator ordering fix; it proves neither that new coordinator behavior nor
-this startup-scope design. The [lifecycle matrix](../harness/issue-321-lifecycle-acceptance.md)
+this startup-scope design. The [lifecycle matrix](../archive/harness/issue-321-lifecycle-acceptance.md)
 records behavioral/race coverage separately.
 
 | Claim | Required new evidence |
