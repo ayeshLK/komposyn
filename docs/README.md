@@ -15,7 +15,7 @@ The [root README](../README.md) introduces KompoSyn and the
 ## Project and Token Logger core
 
 - [Vision](vision.md) and [architecture](architecture.md) describe project direction and component ownership.
-- [Core API](core-api.md), [data model](data-model.md), and [Token Logger specs](../openspec/specs/token-logger/) cover Go integration and behavior.
+- [Core API](core-api.md), the complete [schema-19 table and column reference](data-model.md), and [Token Logger specs](../openspec/specs/token-logger/) cover Go integration and behavior.
 - [Migrations](migrations.md), [backup recovery](migration-backups.md), and [Codex recovery](codex-historical-recovery-v1.md) cover storage operations.
 - [Project inspection](project-inspection.md), [diagnostic details](diagnostic-details.md), [diagnostics API](diagnostics-contract-v1.md), and [pricing catalog](pricing-catalog.md) cover operational evidence and maintenance.
 - [Collector measurements](collector-performance-baseline.md) provide reproducible performance and correctness evidence.

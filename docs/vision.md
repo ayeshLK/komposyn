@@ -31,10 +31,7 @@ experimental temporary-chat executable:
   [versioned trial evidence](harness/first-use-evidence.md), and
   [installation instructions](installation.md).
 
-The [capability matrix](harness/capability-availability.md) describes temporary
-plans, clarification, and conditional Linux file disclosure, creation, and
-editing. The [OpenSpec main specs](../openspec/specs/) define current behavior.
-Use the [architecture guide](architecture.md) for component ownership.
+The [capability matrix](harness/capability-availability.md) summarizes release-specific availability. The [OpenSpec main specs](../openspec/specs/) define current behavior. The [architecture guide](architecture.md) maps component ownership.
 
 ## Proposed direction
 
@@ -68,7 +65,7 @@ contracts remain the source of truth for users and integrators.
 - Prefer local control and data minimization for sensitive agent workflows.
 - Build on open standards where they fit, and extend them thoughtfully when
   real requirements call for it. Do not imply interoperability that has not
-  been tested. The current [OpenTelemetry alignment audit](archive/otel-alignment.md)
+  been tested. The current [OpenTelemetry alignment audit](https://github.com/ayeshLK/komposyn/blob/72bcc60e55bae09a2925518393a85173be3063e5/docs/archive/otel-alignment.md)
   records correspondences and gaps without claiming an exporter or
   conformance.
 - Let developer feedback and real-world use inform the project's direction.

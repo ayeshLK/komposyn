@@ -36,4 +36,4 @@ Current overlay SHA-256:
 `939dc988ea2b696ccac71efabca649b13c760e4dac09604be507ef9c2a92f574`.
 The test bundle also records these hashes from the exact reviewed candidate.
 The tracked host-independent results are in
-[`docs/archive/harness/read-broker-composition-native-acceptance.md`](../../docs/archive/harness/read-broker-composition-native-acceptance.md).
+[`docs/archive/harness/read-broker-composition-native-acceptance.md`](https://github.com/ayeshLK/komposyn/blob/72bcc60e55bae09a2925518393a85173be3063e5/docs/archive/harness/read-broker-composition-native-acceptance.md).

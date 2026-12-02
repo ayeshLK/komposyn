@@ -26,6 +26,8 @@ Read [docs/vision.md](docs/vision.md), [docs/architecture.md](docs/architecture.
 and [docs/harness/README.md](docs/harness/README.md).
 For implementation changes, read the relevant [OpenSpec capability](openspec/specs/)
 and its active change artifacts.
+For experimental harness behavior changes, follow the
+[three-PR development workflow](docs/contributing/development.md#develop-a-harness-feature).
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md),
 [LICENSE](LICENSE), and [NOTICE](NOTICE) before changes. Inspect the worktree

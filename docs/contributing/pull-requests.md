@@ -46,6 +46,19 @@ Use short paragraphs and bullets. Put commands and code in fenced blocks or
 inline code. Do not use a single dense paragraph for the summary, validation,
 and risk information.
 
+## Harness feature PRs
+
+Follow the [three-PR harness workflow](development.md#develop-a-harness-feature).
+State the stage in the PR description so reviewers know what they are approving.
+
+- **Change spec.** Link the tracking issue when available, identify the
+  affected capabilities, and include the strict change validation result.
+- **Implementation.** Link the merged change spec PR and show which tests or
+  manual checks verify the approved scenarios.
+- **Sync and archive.** Link the merged change spec and implementation PRs.
+  Summarize the main spec changes and include the strict main spec validation
+  result.
+
 ## Evidence rules
 
 - Link the affected OpenSpec change or main spec for behavior changes. Include

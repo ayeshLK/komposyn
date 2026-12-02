@@ -100,6 +100,16 @@ Core SHALL expose bounded local problem summaries and details using database-sco
 - **WHEN** a detail write fails after an import committed
 - **THEN** the import stays committed and the detail model reports loss of availability within its supported scope
 
+#### Scenario: Invalid continuation token
+
+- **WHEN** a list request supplies a malformed continuation token, one longer than 1 KiB, or one issued for different query settings
+- **THEN** Core rejects the query
+
+#### Scenario: Encode persisted diagnostic evidence
+
+- **WHEN** Core returns persisted diagnostic evidence
+- **THEN** each serialized diagnostic detail is at most 8 KiB and a serialized list response is at most 1 MiB
+
 ### Requirement: Operational condition and review
 
 Core SHALL track operational condition independently of review state and require current material evidence for a review update.
