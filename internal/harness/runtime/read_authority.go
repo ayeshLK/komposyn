@@ -836,6 +836,26 @@ func (r *toolRuntime) publishReadCapturesLocked(conversationID, destination stri
 		authority   readAuthorityRecord
 	}
 	validated := make([]validatedCapture, 0, len(captures))
+	positions := make(map[string]int, len(captures))
+	historyResults := make(map[string]*provider.ToolResult, len(captures))
+	for index := range out {
+		item := out[index].ToolResult
+		if out[index].Role == provider.RoleTool && item != nil {
+			positions[item.CallID] = index
+		}
+	}
+	for index := range historyMessages {
+		item := historyMessages[index].ToolResult
+		if historyMessages[index].Role == provider.RoleTool && item != nil {
+			historyResults[item.CallID] = item
+		}
+	}
+	setResult := func(callID, content string) {
+		out[positions[callID]].ToolResult.Content = content
+		if result := historyResults[callID]; result != nil {
+			result.Content = content
+		}
+	}
 	allTransitions := append([]readGrantTransition(nil), continuation.transitions...)
 	addedBytes := 0
 	for callID, handle := range captures {
@@ -843,7 +863,7 @@ func (r *toolRuntime) publishReadCapturesLocked(conversationID, destination stri
 			return nil, false
 		}
 		capture, ok := r.privateReadCaptures[handle.id]
-		if !ok || capture.conversationID != conversationID || capture.callID != callID || capture.destination != destination || !time.Now().Before(capture.expires) || capture.outcome != tools.OutcomeSucceeded || !capture.readStarted || !capture.workerJoined || !capture.capabilitiesRetired || !utf8.Valid(capture.bytes) {
+		if _, found := positions[callID]; !found || !ok || capture.conversationID != conversationID || capture.callID != callID || capture.destination != destination || !time.Now().Before(capture.expires) || capture.outcome != tools.OutcomeSucceeded || !capture.readStarted || !capture.workerJoined || !capture.capabilitiesRetired || !utf8.Valid(capture.bytes) {
 			return nil, false
 		}
 		var authorityID string
@@ -857,36 +877,42 @@ func (r *toolRuntime) publishReadCapturesLocked(conversationID, destination stri
 		if authorityID == "" || !authority.claimed || !authority.attemptFinished || authority.disclosed || authority.epoch != r.readAuthorityEpoch || authority.grantRevision != currentRevision || r.readGrantRevision != currentRevision || !validReadTransitionChain(authority) {
 			return nil, false
 		}
-		found := false
-		for index := range out {
-			item := out[index].ToolResult
-			if out[index].Role == provider.RoleTool && item != nil && item.CallID == callID {
-				maxBytes := budgets[callID]
-				if maxBytes <= 0 || maxBytes > MaxToolResultBytes {
-					return nil, false
-				}
-				content, truncated, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: string(capture.bytes)}}, false, maxBytes)
-				if err != nil || truncated {
-					return nil, false
-				}
-				item.Content, item.IsError = content, false
-				for historyIndex := range historyMessages {
-					historyResult := historyMessages[historyIndex].ToolResult
-					if historyMessages[historyIndex].Role == provider.RoleTool && historyResult != nil && historyResult.CallID == callID {
-						historyResult.Content, historyResult.IsError = content, false
-						break
-					}
-				}
-				found = true
-				break
-			}
-		}
-		if !found {
+		maxBytes := budgets[callID]
+		if maxBytes <= 0 || maxBytes > MaxToolResultBytes {
 			return nil, false
+		}
+		content, truncated, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: string(capture.bytes)}}, false, maxBytes)
+		if err != nil || truncated {
+			return nil, false
+		}
+		item := out[positions[callID]].ToolResult
+		item.Content, item.IsError = content, false
+		if historyResult := historyResults[callID]; historyResult != nil {
+			historyResult.Content, historyResult.IsError = content, false
 		}
 		addedBytes += len(capture.bytes)
 		validated = append(validated, validatedCapture{handle: handle, record: capture, authorityID: authorityID, authority: authority})
 		allTransitions = append(allTransitions, authority.transitions...)
+	}
+	sort.Slice(validated, func(i, j int) bool {
+		return positions[validated[i].record.callID] < positions[validated[j].record.callID]
+	})
+	selected := -1
+	for index := range validated {
+		item := validated[index]
+		if !r.canRetainRewritePrototypeRead(item.record) {
+			continue
+		}
+		selected = index
+	}
+	if selected >= 0 {
+		item := validated[selected]
+		content, truncated, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: string(item.record.bytes)}}, false, budgets[item.record.callID], item.record.callID)
+		if err == nil && !truncated {
+			setResult(item.record.callID, content)
+		} else {
+			selected = -1
+		}
 	}
 	if addedBytes > maxPrivateReadBytes-continuation.payloadBytes {
 		return nil, false
@@ -896,8 +922,10 @@ func (r *toolRuntime) publishReadCapturesLocked(conversationID, destination stri
 		return nil, false
 	}
 	// Batch validation is complete before ownership or bytes are changed.
-	for _, item := range validated {
-		r.retainRewritePrototypeRead(item.record)
+	for index, item := range validated {
+		if index == selected {
+			r.retainRewritePrototypeRead(item.record)
+		}
 		continuation.identities = append(continuation.identities, item.record.identity)
 		continuation.classes = append(continuation.classes, item.record.class)
 		continuation.serviceIDs = append(continuation.serviceIDs, item.record.serviceID)
@@ -921,6 +949,28 @@ func (r *toolRuntime) publishReadCapturesLocked(conversationID, destination stri
 	continuation.transitions = merged
 	r.readContinuations[conversationID] = continuation
 	return out, true
+}
+
+// canRetainRewritePrototypeRead decides whether a published read can be
+// offered as an edit reference. The startup-scope snapshot only narrows the
+// suggestion; the host still enforces scope and file eligibility at edit time.
+func (r *toolRuntime) canRetainRewritePrototypeRead(capture privateReadCaptureRecord) bool {
+	if r == nil || !r.filesystemEditingEnabled || capture.operation != string(tools.ReadFileID) || capture.rewriteRevision == "" {
+		return false
+	}
+	baseline := string(capture.bytes)
+	if baseline == "" || !rewritePrototypeText(baseline, baseline) {
+		return false
+	}
+	scopeHost, ok := r.rootHost.(FixedCreationScopeStatusHost)
+	if !ok {
+		return false
+	}
+	scope := scopeHost.FixedCreationScopeStatus()
+	if scope.State != "identity-retained" || scope.StartupDirectory == "" {
+		return false
+	}
+	return !targetOutsideWorkingDirectory(scope.StartupDirectory, capture.target)
 }
 
 func mergeReadTransitions(transitions []readGrantTransition) ([]readGrantTransition, bool) {
@@ -1009,7 +1059,7 @@ func (r *toolRuntime) readPublicationRevisions(conversationID string, captures m
 	return policy, coverage, policy != 0 && coverage != 0
 }
 
-func (r *toolRuntime) privateReadEnvelopeSize(handle *PrivateReadCapture, maxBytes int) (int, bool) {
+func (r *toolRuntime) privateReadEnvelopeSize(handle *PrivateReadCapture, maxBytes int, readCallID string) (int, bool) {
 	if r == nil || handle == nil || handle.owner != r || maxBytes <= 0 {
 		return 0, false
 	}
@@ -1019,7 +1069,7 @@ func (r *toolRuntime) privateReadEnvelopeSize(handle *PrivateReadCapture, maxByt
 	if !ok || !time.Now().Before(capture.expires) || !utf8.Valid(capture.bytes) {
 		return 0, false
 	}
-	content, truncated, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: string(capture.bytes)}}, false, maxBytes)
+	content, truncated, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: string(capture.bytes)}}, false, maxBytes, readCallID)
 	if err != nil || truncated {
 		return 0, false
 	}

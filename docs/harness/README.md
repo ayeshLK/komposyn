@@ -110,7 +110,14 @@ supported Ubuntu/ext4 profile with a scripted provider, normal chat dispatch,
 and the real Bubblewrap worker; it does not establish live-provider or
 cross-platform acceptance. See the [#322 closeout](https://github.com/ayeshLK/komposyn/issues/322#issuecomment-7243608157). The launch directory is shown as the working
 directory and is the base for relative read requests; it does not grant read
-permission. Scoped native acceptance for outside-working-directory reads is
+permission.
+
+A successful `read_file` result may include its complete contents without a
+`read_call_id`. Such a result is available for discussion but cannot authorize
+an edit. Only the current receipt ID can be proposed: a later eligible read
+replaces the prior receipt, and consumption, expiry, or invalidation makes an
+ID stale. Request a fresh explicitly approved read when no current ID is
+available. Scoped native acceptance for outside-working-directory reads is
 complete under [issue #278](https://github.com/ayeshLK/komposyn/issues/278),
 with the trusted run pinned to `434542a9d77f202c94182867974afe27bf0b86c6` and
 archive SHA-256 `7190ef4e90f86716bc20f91e3bb7131a3dd75c8a5c6f86ea2f6e6876081b9b9b`.

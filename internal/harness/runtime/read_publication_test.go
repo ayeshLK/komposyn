@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,10 +80,29 @@ func (h *publicationHost) InvalidateFilesystemRoot(_ context.Context, transition
 	return nil
 }
 func (h *publicationHost) BackendStatus() (bool, string) { return true, "synthetic fixture" }
+func (h *publicationHost) FixedCreationScopeStatus() FixedCreationScopeStatus {
+	return FixedCreationScopeStatus{StartupDirectory: h.root, State: "identity-retained"}
+}
 
 type listingPublicationHost struct{ *publicationHost }
 
 func (*listingPublicationHost) DirectoryListingAvailable() bool { return true }
+
+type aggregateListingPublicationHost struct{ listingPublicationHost }
+
+func (h *aggregateListingPublicationHost) AdmitFilesystemRead(ctx context.Context, invocation tools.Invocation, destination string) (FilesystemReadAdmission, error) {
+	admission, err := h.publicationHost.AdmitFilesystemRead(ctx, invocation, destination)
+	if err != nil {
+		return FilesystemReadAdmission{}, err
+	}
+	if invocation.ToolID == tools.ReadFileID {
+		admission.RewriteRevision = "observed-revision"
+	}
+	if invocation.ToolID == tools.ListFilesID {
+		admission.Listing, err = tools.ParseListFiles(invocation.Arguments)
+	}
+	return admission, err
+}
 
 type advancedListingPublicationHost struct{ listingPublicationHost }
 
@@ -332,7 +352,11 @@ func publicationTarget(t *testing.T, name string) string {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(root, name)
+	canonicalRoot, err := CanonicalFilesystemRoot(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(canonicalRoot, name)
 }
 
 func registerPublicationReadTool(t *testing.T, chat *Chat) {
@@ -361,8 +385,40 @@ type publicationProvider struct {
 	target          string
 	toolID          tools.ID
 	callArguments   json.RawMessage
+	toolBatch       []provider.ToolCall
+	toolBatches     [][]provider.ToolCall
+	editAfterRead   bool
+	editNewText     string
 	responseStarted chan struct{}
 	releaseResponse chan struct{}
+}
+
+type editablePublicationHost struct {
+	*publicationHost
+	target  string
+	base    string
+	content string
+	effects int
+}
+
+func (h *editablePublicationHost) AdmitFilesystemRead(ctx context.Context, invocation tools.Invocation, destination string) (FilesystemReadAdmission, error) {
+	admission, err := h.publicationHost.AdmitFilesystemRead(ctx, invocation, destination)
+	if err == nil {
+		admission.RewriteRevision = "observed-revision"
+	}
+	return admission, err
+}
+
+func (h *editablePublicationHost) ExecuteApprovedRewritePrototype(_ context.Context, approved *ApprovedRewritePrototype) (tools.Result, error) {
+	input, release, err := approved.Claim()
+	if err != nil {
+		return tools.Result{Outcome: tools.OutcomeNotExecuted}, err
+	}
+	if input.Target != h.target || string(input.Base) != h.base || string(input.Content) != h.content {
+		return tools.Result{Outcome: tools.OutcomeNotExecuted}, errors.New("wrong approved edit input")
+	}
+	err = release(func() error { h.effects++; return nil })
+	return tools.Result{Outcome: tools.OutcomeSucceeded}, err
 }
 
 func (p *publicationProvider) RouteCapabilities(method provider.AuthMethod) provider.RouteCapabilities {
@@ -384,7 +440,21 @@ func (p *publicationProvider) StreamChat(ctx context.Context, request provider.C
 	call := p.calls
 	p.seen = append(p.seen, providerMessagesText(request.Messages))
 	p.mu2.Unlock()
-	if call == 1 {
+	if call <= len(p.toolBatches) || call == 1 {
+		toolCalls := p.toolBatch
+		if call <= len(p.toolBatches) {
+			toolCalls = p.toolBatches[call-1]
+		}
+		if len(toolCalls) > 0 {
+			toolCalls := append([]provider.ToolCall(nil), toolCalls...)
+			native := make([]json.RawMessage, 0, len(toolCalls))
+			for index, toolCall := range toolCalls {
+				arguments, _ := json.Marshal(string(toolCall.Arguments))
+				raw, _ := json.Marshal(map[string]any{"type": "function_call", "id": fmt.Sprintf("item-%d", index), "call_id": toolCall.CallID, "name": string(toolCall.ToolID), "arguments": json.RawMessage(arguments), "status": "completed"})
+				native = append(native, raw)
+			}
+			return provider.Result{RequestID: request.RequestID, ModelID: request.ModelID, Outcome: provider.OutcomeCompleted, Completion: provider.CompletionToolCalls, Text: "Reading.", Native: native, ToolCalls: toolCalls}, nil
+		}
 		toolID := p.toolID
 		if toolID == "" {
 			toolID = tools.ReadFileID
@@ -400,6 +470,26 @@ func (p *publicationProvider) StreamChat(ctx context.Context, request provider.C
 		}
 		raw := json.RawMessage(`{"type":"function_call","id":"item-` + string(toolID) + `","call_id":"` + callID + `","name":"` + string(toolID) + `","arguments":` + string(nativeArgs) + `,"status":"completed"}`)
 		return provider.Result{RequestID: request.RequestID, ModelID: request.ModelID, Outcome: provider.OutcomeCompleted, Completion: provider.CompletionToolCalls, Text: "Inspecting.", Native: []json.RawMessage{raw}, ToolCalls: []provider.ToolCall{{CallID: callID, ToolID: toolID, Arguments: args}}}, nil
+	}
+	if p.editAfterRead && call == 2 {
+		readCallID := ""
+		for _, message := range request.Messages {
+			if message.Role == provider.RoleTool && message.ToolResult != nil {
+				var result struct {
+					ReadCallID string `json:"read_call_id"`
+				}
+				if err := json.Unmarshal([]byte(message.ToolResult.Content), &result); err == nil && result.ReadCallID != "" {
+					readCallID = result.ReadCallID
+				}
+			}
+		}
+		if readCallID == "" {
+			return provider.Result{RequestID: request.RequestID, ModelID: request.ModelID, Outcome: provider.OutcomeUnsupported}, errors.New("provider did not receive read_call_id")
+		}
+		args, _ := json.Marshal(tools.EditFileInput{ReadCallID: readCallID, OldText: "original contents", NewText: p.editNewText})
+		nativeArgs, _ := json.Marshal(string(args))
+		raw := json.RawMessage(`{"type":"function_call","id":"item-edit","call_id":"edit-call","name":"apply_patch","arguments":` + string(nativeArgs) + `,"status":"completed"}`)
+		return provider.Result{RequestID: request.RequestID, ModelID: request.ModelID, Outcome: provider.OutcomeCompleted, Completion: provider.CompletionToolCalls, Text: "Proposing edit.", Native: []json.RawMessage{raw}, ToolCalls: []provider.ToolCall{{CallID: "edit-call", ToolID: tools.CreateFileID, Arguments: args}}}, nil
 	}
 	if p.blockResponse {
 		close(p.responseStarted)
@@ -443,6 +533,9 @@ func TestStage5ReadPublicationAndSameContextReplay(t *testing.T) {
 	requests := fp.captured()
 	if len(requests) != 2 {
 		t.Fatalf("requests=%d", len(requests))
+	}
+	if !strings.Contains(requests[0].Instructions, "read_file relative paths are resolved against the working directory") || !strings.Contains(requests[0].Instructions, "No filesystem write") || strings.Contains(requests[0].Instructions, "For editing") || strings.Contains(requests[0].Instructions, "copy that exact ID into apply_patch") {
+		t.Fatalf("read-only route received mismatched edit instructions: %q", requests[0].Instructions)
 	}
 	if strings.Contains(providerMessagesText(requests[0].Messages), sentinel) {
 		t.Fatal("private bytes appeared before the read completed")
@@ -1437,6 +1530,276 @@ func TestStage5LateProviderResponseCannotReinstallRetiredContext(t *testing.T) {
 	}
 }
 
+func TestReadIDAggregateBudgetThroughScriptedChatBatch(t *testing.T) {
+	const siblingCalls = 4
+	readCallID := "budget-read"
+	root := filepath.Join(t.TempDir(), "aggregate-budget")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := CanonicalFilesystemRoot(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readContents := strings.Repeat("\x01", 1)
+	readBase, _, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: readContents}}, false, MaxToolResultBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readEnriched, _, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: readContents}}, false, MaxToolResultBytes, readCallID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idOverhead := len(readEnriched) - len(readBase)
+	baseFor := func(length int) (int, error) {
+		encoded, truncated, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: strings.Repeat("\x01", length)}}, false, MaxToolResultBytes)
+		if truncated {
+			return MaxToolResultBytes + 1, nil
+		}
+		return len(encoded), err
+	}
+	low, high := 1, 64<<10
+	for low < high {
+		mid := (low + high + 1) / 2
+		size, err := baseFor(mid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		total := (siblingCalls + 1) * size
+		if total <= MaxToolResultBytesPerTurn {
+			low = mid
+		} else {
+			high = mid - 1
+		}
+	}
+	contentLength := low
+	baseSize, err := baseFor(contentLength)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total := (siblingCalls + 1) * baseSize; total > MaxToolResultBytesPerTurn || MaxToolResultBytesPerTurn-total >= idOverhead || baseSize > MaxToolResultBytes || len(readEnriched) > MaxToolResultBytes {
+		t.Fatalf("invalid aggregate budget setup: base=%d ID=%d", baseSize, idOverhead)
+	}
+	contents := strings.Repeat("\x01", contentLength)
+	readEnriched, readEnrichedTruncated, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, MaxToolResultBytes, readCallID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if readEnrichedTruncated || len(readEnriched) > MaxToolResultBytes {
+		t.Fatalf("fixture enriched read is truncated or exceeds per-result cap: truncated=%v bytes=%d", readEnrichedTruncated, len(readEnriched))
+	}
+	target := filepath.Join(root, "budget.txt")
+	fp := &publicationProvider{fakeProvider: &fakeProvider{id: provider.OpenAI}, target: target}
+	readArgs, _ := json.Marshal(map[string]string{"path": target})
+	fp.toolBatch = append(fp.toolBatch, provider.ToolCall{CallID: readCallID, ToolID: tools.ReadFileID, Arguments: readArgs})
+	for i := 0; i < siblingCalls; i++ {
+		args, _ := json.Marshal(tools.ListFilesInput{Path: root})
+		fp.toolBatch = append(fp.toolBatch, provider.ToolCall{CallID: fmt.Sprintf("budget-list-%d", i), ToolID: tools.ListFilesID, Arguments: args})
+	}
+	providers, err := model.NewRegistry(fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseHost := &publicationHost{content: []byte(contents), root: root, target: target}
+	host := &aggregateListingPublicationHost{listingPublicationHost: listingPublicationHost{publicationHost: baseHost}}
+	approval := ToolApprovalFunc(func(context.Context, permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+		return permissions.ApprovalOnce, "", nil
+	})
+	clarification := ToolClarificationFunc(func(context.Context, ClarificationRequest) (ClarificationResponse, error) {
+		return ClarificationResponse{}, errors.New("clarification is not part of this fixture")
+	})
+	config := BundledConversationToolRuntimeConfigWithFilesystemRead(approval, clarification, host)
+	chat := NewChatWithToolRuntime(providers, auth.Store{Path: filepath.Join(t.TempDir(), "auth.json")}, nil, config)
+	if err := chat.AddProfile(context.Background(), "profile", string(provider.OpenAI), "Fixture", "synthetic-only", nil); err != nil {
+		t.Fatal(err)
+	}
+	selectFirst(t, chat)
+	selectPublicationRoot(t, chat, baseHost, root)
+	chat.toolRuntime.filesystemEditingEnabled = true
+	t.Cleanup(chat.Close)
+	turn, err := chat.Send(context.Background(), "read and list sibling results", nil)
+	if err != nil || turn.Outcome != provider.OutcomeCompleted {
+		t.Fatalf("aggregate budget turn=%+v err=%v", turn, err)
+	}
+	requests := fp.captured()
+	if len(requests) != 2 {
+		t.Fatalf("provider requests=%d", len(requests))
+	}
+	var totalBytes, siblingResults int
+	var completeRead bool
+	for _, message := range requests[1].Messages {
+		if message.Role != provider.RoleTool || message.ToolResult == nil {
+			continue
+		}
+		totalBytes += len(message.ToolResult.Content)
+		var envelope struct {
+			Content    string `json:"content"`
+			Truncated  bool   `json:"truncated"`
+			ReadCallID string `json:"read_call_id"`
+		}
+		if err := json.Unmarshal([]byte(message.ToolResult.Content), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		if message.ToolResult.CallID == readCallID {
+			completeRead = envelope.Content == contents && !envelope.Truncated && envelope.ReadCallID == ""
+			continue
+		}
+		siblingResults++
+		if envelope.Content != contents || envelope.Truncated {
+			t.Fatalf("later sibling %s changed/truncated: content=%d truncated=%v result=%s activities=%+v", message.ToolResult.CallID, len(envelope.Content), envelope.Truncated, message.ToolResult.Content, turn.ToolActivities)
+		}
+	}
+	if !completeRead || siblingResults != siblingCalls || totalBytes > MaxToolResultBytesPerTurn {
+		t.Fatalf("provider handoff completeRead=%v siblings=%d bytes=%d", completeRead, siblingResults, totalBytes)
+	}
+}
+
+func TestPublishedReadIDConsumesBudgetForLaterRoundInSameTurn(t *testing.T) {
+	const firstBatchReads = 4
+	firstReceiptID := "later-round-first-3"
+	laterReadID := "later-round-read"
+	baseFor := func(length int) (string, error) {
+		encoded, truncated, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: strings.Repeat("\x01", length)}}, false, MaxToolResultBytes)
+		if truncated {
+			return "", nil
+		}
+		return encoded, err
+	}
+	firstEnriched, _, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: "\x01"}}, false, MaxToolResultBytes, firstReceiptID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstBase, _, err := envelopeForToolResult(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: "\x01"}}, false, MaxToolResultBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstOverhead := len(firstEnriched) - len(firstBase)
+	laterEnriched, _, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: "\x01"}}, false, MaxToolResultBytes, laterReadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	laterOverhead := len(laterEnriched) - len(firstBase)
+	low, high := 1, 64<<10
+	for low < high {
+		candidate := (low + high + 1) / 2
+		encoded, err := baseFor(candidate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if encoded != "" && (firstBatchReads+1)*len(encoded)+firstOverhead <= MaxToolResultBytesPerTurn {
+			low = candidate
+		} else {
+			high = candidate - 1
+		}
+	}
+	contentLength := low
+	base, err := baseFor(contentLength)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remaining := MaxToolResultBytesPerTurn - firstBatchReads*len(base) - firstOverhead
+	if base == "" || remaining < len(base) || remaining-len(base) >= laterOverhead {
+		t.Fatalf("could not construct later-round budget boundary: base=%d remaining=%d ID=%d", len(base), remaining, laterOverhead)
+	}
+	contents := strings.Repeat("\x01", contentLength)
+	firstEnriched, firstEnrichedTruncated, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, MaxToolResultBytes, firstReceiptID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	laterEnriched, laterEnrichedTruncated, err := envelopeForToolResultWithReadCallID(tools.OutcomeSucceeded, []tools.Content{{Kind: tools.ContentText, Text: contents}}, false, MaxToolResultBytes, laterReadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstBatch := make([]provider.ToolCall, 0, firstBatchReads)
+	for i := 0; i < firstBatchReads; i++ {
+		callID := fmt.Sprintf("later-round-first-%d", i)
+		args, _ := json.Marshal(map[string]string{"path": "placeholder"})
+		firstBatch = append(firstBatch, provider.ToolCall{CallID: callID, ToolID: tools.ReadFileID, Arguments: args})
+	}
+	secondArgs, _ := json.Marshal(map[string]string{"path": "placeholder"})
+	secondBatch := []provider.ToolCall{{CallID: laterReadID, ToolID: tools.ReadFileID, Arguments: secondArgs}}
+	root := filepath.Join(t.TempDir(), "later-round-budget")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, err = CanonicalFilesystemRoot(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, "budget.txt")
+	for i := range firstBatch {
+		firstBatch[i].Arguments, _ = json.Marshal(map[string]string{"path": target})
+	}
+	secondBatch[0].Arguments, _ = json.Marshal(map[string]string{"path": target})
+	fp := &publicationProvider{fakeProvider: &fakeProvider{id: provider.OpenAI}, target: target, toolBatches: [][]provider.ToolCall{firstBatch, secondBatch}}
+	providers, err := model.NewRegistry(fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseHost := &publicationHost{content: []byte(contents), root: root, target: target}
+	host := &aggregateListingPublicationHost{listingPublicationHost: listingPublicationHost{publicationHost: baseHost}}
+	approval := ToolApprovalFunc(func(context.Context, permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+		return permissions.ApprovalOnce, "", nil
+	})
+	clarification := ToolClarificationFunc(func(context.Context, ClarificationRequest) (ClarificationResponse, error) {
+		return ClarificationResponse{}, errors.New("clarification is not part of this fixture")
+	})
+	config := BundledConversationToolRuntimeConfigWithFilesystemRead(approval, clarification, host)
+	chat := NewChatWithToolRuntime(providers, auth.Store{Path: filepath.Join(t.TempDir(), "auth.json")}, nil, config)
+	if err := chat.AddProfile(context.Background(), "profile", string(provider.OpenAI), "Fixture", "synthetic-only", nil); err != nil {
+		t.Fatal(err)
+	}
+	selectFirst(t, chat)
+	selectPublicationRoot(t, chat, baseHost, root)
+	chat.toolRuntime.filesystemEditingEnabled = true
+	t.Cleanup(chat.Close)
+	turn, err := chat.Send(context.Background(), "read these files in sequence", nil)
+	if err != nil || turn.Outcome != provider.OutcomeCompleted {
+		t.Fatalf("later-round budget turn=%+v err=%v", turn, err)
+	}
+	requests := fp.captured()
+	if len(requests) != 3 {
+		t.Fatalf("provider requests=%d, want two tool rounds and a final response", len(requests))
+	}
+	if firstEnrichedTruncated || laterEnrichedTruncated || len(firstEnriched) > MaxToolResultBytes || len(laterEnriched) > MaxToolResultBytes || len(base) > MaxToolResultBytes {
+		t.Fatalf("fixture envelopes are truncated or exceed per-result cap: first=%d/%v later=%d/%v base=%d", len(firstEnriched), firstEnrichedTruncated, len(laterEnriched), laterEnrichedTruncated, len(base))
+	}
+	var firstID, laterID string
+	var firstFound, laterFound bool
+	var aggregate int
+	for _, message := range requests[2].Messages {
+		if message.Role != provider.RoleTool || message.ToolResult == nil {
+			continue
+		}
+		aggregate += len(message.ToolResult.Content)
+		var result struct {
+			Content    string `json:"content"`
+			Truncated  bool   `json:"truncated"`
+			ReadCallID string `json:"read_call_id"`
+		}
+		if err := json.Unmarshal([]byte(message.ToolResult.Content), &result); err != nil {
+			t.Fatal(err)
+		}
+		if message.ToolResult.CallID == firstReceiptID {
+			firstFound = true
+			if result.Content != contents || result.Truncated {
+				t.Fatalf("first-round read was incomplete: %+v", result)
+			}
+			firstID = result.ReadCallID
+		}
+		if message.ToolResult.CallID == laterReadID {
+			laterFound = true
+			if result.Content != contents || result.Truncated {
+				t.Fatalf("later-round read was incomplete: %+v", result)
+			}
+			laterID = result.ReadCallID
+		}
+	}
+	if !firstFound || !laterFound || firstID != firstReceiptID || laterID != "" || aggregate > MaxToolResultBytesPerTurn {
+		t.Fatalf("receipt budget handoff firstFound=%v firstID=%q laterFound=%v laterID=%q aggregate=%d", firstFound, firstID, laterFound, laterID, aggregate)
+	}
+}
+
 func TestStage5SiblingReadTransactionsCommitAsOneBatch(t *testing.T) {
 	const sentinel = "two-read-batch-content"
 	root := filepath.Join(t.TempDir(), "synthetic")
@@ -1538,5 +1901,76 @@ func TestStage5OversizedEncodedReadIsWithheldWithoutPartialDisclosure(t *testing
 	}
 	if chat.historySensitive || len(chat.toolRuntime.readContinuations) != 0 {
 		t.Fatal("withheld oversized content created replay authority")
+	}
+}
+
+func TestProviderCopiesPublishedReadIDIntoApprovedEdit(t *testing.T) {
+	const original = "original contents"
+	const updated = "edited contents"
+	for _, providerID := range []provider.ID{provider.OpenAI, provider.Anthropic} {
+		t.Run(string(providerID), func(t *testing.T) {
+			fp := &publicationProvider{fakeProvider: &fakeProvider{id: providerID}, target: publicationTarget(t, "notes.txt"), editAfterRead: true, editNewText: updated}
+			providers, err := model.NewRegistry(fp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			baseHost := &publicationHost{content: []byte(original), root: filepath.Dir(fp.target), target: fp.target}
+			host := &editablePublicationHost{publicationHost: baseHost, target: fp.target, base: original, content: updated}
+			var approvals []permissions.PendingApproval
+			approval := ToolApprovalFunc(func(_ context.Context, pending permissions.PendingApproval) (permissions.ApprovalChoice, string, error) {
+				approvals = append(approvals, pending)
+				return permissions.ApprovalOnce, "", nil
+			})
+			config := publicationReadRuntimeConfig(approval, baseHost)
+			config.ReadAdmission = host
+			config.RootHost = host
+			config.EnableFilesystemEditing = true
+			if err := config.Registry.Register(createFileTool{}); err != nil {
+				t.Fatal(err)
+			}
+			chat := NewChatWithToolRuntime(providers, auth.Store{Path: filepath.Join(t.TempDir(), "auth.json")}, nil, config)
+			if err := chat.AddProfile(context.Background(), "profile", string(providerID), "Fixture", "synthetic-only", nil); err != nil {
+				t.Fatal(err)
+			}
+			selectFirst(t, chat)
+			selectPublicationRoot(t, chat, baseHost, filepath.Dir(fp.target))
+			t.Cleanup(chat.Close)
+			turn, err := chat.Send(context.Background(), "read and edit the file", nil)
+			if err != nil || turn.Outcome != provider.OutcomeCompleted {
+				t.Fatalf("turn=%+v err=%v", turn, err)
+			}
+			requests := fp.captured()
+			if len(requests) != 3 {
+				t.Fatalf("provider requests=%d, want read, edit proposal, and final response", len(requests))
+			}
+			if !strings.Contains(requests[0].Instructions, "copy that exact ID into apply_patch") || !strings.Contains(requests[0].Instructions, "Only the current receipt ID is usable") {
+				t.Fatalf("editing route lacks receipt handoff instructions: %q", requests[0].Instructions)
+			}
+			if len(approvals) != 2 {
+				t.Fatalf("approval requests=%d, want read approval and edit approval", len(approvals))
+			}
+			var deliveredID string
+			for _, message := range requests[1].Messages {
+				if message.Role != provider.RoleTool || message.ToolResult == nil {
+					continue
+				}
+				var result struct {
+					ReadCallID string `json:"read_call_id"`
+				}
+				if err := json.Unmarshal([]byte(message.ToolResult.Content), &result); err == nil {
+					deliveredID = result.ReadCallID
+				}
+			}
+			if deliveredID == "" || deliveredID != "read-1" {
+				t.Fatalf("provider received read_call_id=%q", deliveredID)
+			}
+			editApproval := approvals[1].Request
+			if editApproval.Destination == "" || editApproval.Destination != approvals[0].Request.Destination || !strings.HasPrefix(editApproval.Destination, string(providerID)+"/model-a/profile/") || len(editApproval.Requirements) != 2 || editApproval.Requirements[1].Resource == nil || editApproval.Requirements[1].Resource.Target != fp.target || !strings.Contains(editApproval.Requirements[0].Description, `- "original contents"`) || !strings.Contains(editApproval.Requirements[0].Description, `+ "edited contents"`) {
+				t.Fatalf("edit approval did not show exact destination, target, and complete diff: %+v", editApproval)
+			}
+			if host.effects != 1 {
+				t.Fatalf("approved edit effects=%d, want 1", host.effects)
+			}
+		})
 	}
 }
