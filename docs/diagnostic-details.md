@@ -5,12 +5,14 @@ defines persisted evidence, condition, and review behavior. The
 [diagnostics API guide](diagnostics-contract-v1.md) covers transient observer
 integration.
 
-After opening a `Store`, use `Store.ListDiagnosticDetails`,
-`Store.InspectDiagnosticDetail`, and `Store.ReviewDiagnosticDetail` to page,
-inspect, and review stored findings. These calls read local evidence; they do
-not inspect provider files, repair data, acquire a collector lease, or authorize
-export. `Store.Open` may create or migrate the database and synchronize its
-catalog before these calls.
+After opening a `Store`, use `Store.ListDiagnosticDetails` and
+`Store.InspectDiagnosticDetail` to page and inspect stored findings. These
+calls read local evidence; they do not inspect provider files, repair data, or
+acquire a collector lease. `Store.ReviewDiagnosticDetail` is different: it
+commits a compare-and-set update to persisted review state using the evidence
+revision returned by inspection. It does not change legacy diagnostic review
+state or authorize export. `Store.Open` may create or migrate the database and
+synchronize its catalog before these calls.
 
 The API returns controlled fields, opaque database-scoped references,
 timestamps, offsets, generations, and exact counters. It omits raw messages,

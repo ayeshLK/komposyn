@@ -74,6 +74,23 @@ evidence. Page calls are independent snapshots, so concurrent imports may
 affect later offsets. The response is privacy-reduced and still identifying.
 Review it before sharing.
 
+`recovery_classification` is advisory and never performs a repair:
+
+- `not_found`: no stored project or Unattributed evidence matches; this does
+  not recommend deletion or reconstruction.
+- `review_reconciliation_evidence`: persisted warnings need review; identities
+  are not merged or reassigned.
+- `retain_metadata_only_session`: stored sessions have no persisted usage;
+  retain them as metadata-only or unobserved rather than treating zero usage as
+  invalid.
+- `inactive_in_selected_range`: usage exists outside the selected range or
+  filters; this is not a claim about lifetime completeness.
+- `candidate_name_review`: a fallback label and recorded location support a
+  separate name review, but no name is changed.
+- `insufficient_evidence_leave_unchanged`: legacy label origin is unavailable;
+  do not infer a fallback decision from the display name or adapter label.
+- `no_repair_indicated`: stored evidence does not establish a repair need.
+
 Open the Store before using inspection. Store opening may create a database,
 apply migrations with verified backups, and synchronize the pricing catalog.
 The inspection query itself reads stored data and does not open provider files

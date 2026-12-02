@@ -49,3 +49,13 @@ protocol-v1 transport belong to the standalone
 library API and does not load CLI settings or prompt for consent. The module
 has published pre-1.0 tags; review API changes against the release consumed
 and its compatibility notes.
+
+## Pre-1.0 migration notes
+
+The former core `Settings`, `DefaultSettings`, `LoadSettings`,
+`SaveSettings`, and `CollectorPollInterval` helpers were removed; callers should
+own application settings or use the standalone CLI. `Store.Migrate` was
+removed; open stores with `Open` or `OpenWithOptions`, which own compatibility
+checks and migrations. `GitHubIssueDraftURL` was removed because diagnostic
+routing is application policy; use the CLI or provide caller-owned routing.
+These are source-API changes and do not migrate settings files or databases.

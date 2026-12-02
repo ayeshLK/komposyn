@@ -40,17 +40,33 @@ See the spec for refusal cases, transaction boundaries, and privacy details.
 Committed runs can be discovered and inspected without the provider source:
 
 ```go
-page, err := store.ListCodexRecoveries(tokenlogger.CodexRecoveryHistoryQuery{
-    PageSize: 20,
-})
-if err == nil && len(page.Runs) > 0 {
+func inspectFirstRecovery(store *tokenlogger.Store) error {
+    page, err := store.ListCodexRecoveries(tokenlogger.CodexRecoveryHistoryQuery{PageSize: 20})
+    if err != nil {
+        return err
+    }
+    if len(page.Runs) == 0 {
+        return nil
+    }
     details, err := store.InspectCodexRecovery(tokenlogger.CodexRecoveryInspectionRequest{
         RunReference: page.Runs[0].RunReference,
         PageSize:     20,
     })
+    if err != nil {
+        return err
+    }
     _ = details
+    return nil
 }
 ```
+
+Import `tokenlogger` from
+`github.com/ayeshLK/komposyn/plugins/token-logger` for this example. The
+first run-list page captures a high-water row; later commits do not enter that
+pagination walk. Allocation entries within a run are immutable, but each
+inspection page reads current effective vectors in its own transaction.
+Therefore `CurrentEffective` may change between pages after a later recovery,
+while `Original`, `Before`, and `After` remain historical and stable.
 
 History responses are bounded, paginated, and use opaque local references.
 They include identifying operational metadata and require review before
