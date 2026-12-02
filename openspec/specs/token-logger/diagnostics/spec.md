@@ -8,7 +8,7 @@ Expose sanitized local operational evidence with separate failure, observation, 
 
 ### Requirement: Sanitized diagnostic records
 
-Core SHALL persist deduplicated operational diagnostics with bounded sanitized text and controlled category and version metadata.
+Core SHALL sanitize and deduplicate legacy operational diagnostic messages, normalize category values, and retain supplied version metadata under the legacy recording rules. Structured diagnostic details have separate size and field bounds.
 
 #### Scenario: Same failure recurs
 
@@ -19,6 +19,11 @@ Core SHALL persist deduplicated operational diagnostics with bounded sanitized t
 
 - **WHEN** a caller asks for pending diagnostics or a diagnostic report
 - **THEN** Core returns local destination-neutral evidence without opening a public report or sending data
+
+#### Scenario: Legacy category and version metadata
+
+- **WHEN** a caller records a new legacy diagnostic with an unrecognized category and supplied version values
+- **THEN** the category is stored as unknown and the version values are stored as supplied
 
 #### Scenario: Security-sensitive recurrence
 

@@ -65,12 +65,17 @@ Core SHALL coordinate one active collector lease per data store with an instance
 
 ### Requirement: Collection health and history
 
-Core SHALL keep current lifecycle, latest poll result, cumulative typed outcomes, and completed runs available independently. Persisted health text SHALL be sanitized.
+CollectorRuntimeStatus SHALL expose current lifecycle, latest poll health, and cumulative typed outcomes. Core SHALL retain completed runs in the database. Persisted health text SHALL be sanitized.
 
 #### Scenario: Poll has warnings
 
 - **WHEN** a running collector reports an incomplete source or another recoverable problem
 - **THEN** poll health reflects the problem while lifecycle still reports the running instance
+
+#### Scenario: Receive completed poll results
+
+- **WHEN** a caller supplies an observer to RunWithResults
+- **THEN** the collector delivers completed poll results and errors to that observer
 
 #### Scenario: Run ends
 

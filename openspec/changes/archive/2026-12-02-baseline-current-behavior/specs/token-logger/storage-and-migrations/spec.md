@@ -22,8 +22,13 @@ Core SHALL inspect an existing database for schema compatibility before configur
 
 #### Scenario: Refuse untracked schema
 
-- **WHEN** a nonempty database lacks KompoSyn migration history
+- **WHEN** an existing database has user tables but no KompoSyn migration table, or has other user tables alongside a migration table with no applied version
 - **THEN** Core returns an invalid-schema error
+
+#### Scenario: Database has a view and no user tables
+
+- **WHEN** an existing database has a user view but no user tables or KompoSyn migration table
+- **THEN** the missing migration table does not cause an invalid-schema refusal during preflight
 
 ### Requirement: Forward schema upgrades
 
@@ -34,10 +39,10 @@ Core SHALL upgrade supported numbered schemas through ordered transactional migr
 - **WHEN** Core opens an existing supported schema that needs migration
 - **THEN** the upgrade preserves historical accounting and applies the missing schema and migration records transactionally
 
-#### Scenario: Missing or unsupported history
+#### Scenario: Determine the current schema version
 
-- **WHEN** Core cannot establish a supported forward migration path
-- **THEN** opening fails without guessing the schema or applying a down-migration
+- **WHEN** an existing database has KompoSyn migration records
+- **THEN** Core uses the maximum recorded migration version for preflight and determines forward upgrades from that version
 
 #### Scenario: Upgrade from schema 18
 

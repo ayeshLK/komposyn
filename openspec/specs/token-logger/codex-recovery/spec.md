@@ -8,7 +8,7 @@ Define explicit recovery of eligible historical Codex cumulative accounting and 
 
 ### Requirement: Explicit bounded recovery preview
 
-Core SHALL prepare recovery for one selected, recognized legacy cumulative Codex source generation using existing attribution and verified source evidence. Preparation SHALL keep the opened Store and source file unchanged.
+Core SHALL prepare recovery for one selected, recognized legacy cumulative Codex source generation using existing attribution and verified source evidence. Preparation SHALL require an inactive collector and keep the opened Store and source file unchanged.
 
 #### Scenario: Eligible recovery
 
@@ -20,6 +20,11 @@ Core SHALL prepare recovery for one selected, recognized legacy cumulative Codex
 - **WHEN** the snapshot is incomplete, ambiguous, unsupported, or exceeds the recovery bounds
 - **THEN** Core returns a typed refusal without truncating an applicable plan or allocating new provider identities
 
+#### Scenario: Collector active during preview
+
+- **WHEN** preparation finds an active collector
+- **THEN** Core returns a typed collector-active refusal without producing a plan or altering collection
+
 #### Scenario: Recovery limits
 
 - **WHEN** a snapshot exceeds 64 MiB, 100,000 records, 10,000 inserted or overridden events, or 16 MiB of encoded plan data
@@ -29,9 +34,14 @@ Core SHALL prepare recovery for one selected, recognized legacy cumulative Codex
 
 Core SHALL apply only the exact requested plan after revalidating source and stored evidence under its write transaction. Recovery SHALL require an inactive collector for a new commit.
 
-#### Scenario: Evidence changed
+#### Scenario: Apply preparation returns a refusal
 
-- **WHEN** the selected source, generation, cursor, allocation basis, or other bound evidence no longer matches the preview
+- **WHEN** preparation during apply detects a changed generation or an incomplete snapshot
+- **THEN** Core returns the applicable preparation refusal without committing a replacement plan
+
+#### Scenario: Preview token or transaction evidence no longer matches
+
+- **WHEN** preparation produces a different plan token or the transaction recheck detects changed source or stored evidence
 - **THEN** Core returns a stale-preview refusal without committing a replacement plan
 
 #### Scenario: Collector active

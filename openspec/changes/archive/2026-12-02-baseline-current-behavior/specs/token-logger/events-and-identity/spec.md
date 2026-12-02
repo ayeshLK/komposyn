@@ -23,7 +23,12 @@ Core SHALL validate normalized usage events before persistence and preserve sour
 #### Scenario: Exact accounting values
 
 - **WHEN** usage and cost are persisted
-- **THEN** token counts and monetary microunits remain integers and cost carries its currency
+- **THEN** token counts and monetary microunits remain integers and cost carries its currency when supplied
+
+#### Scenario: Cost amount without currency
+
+- **WHEN** an otherwise valid event carries a cost amount without a currency
+- **THEN** Core accepts and preserves the amount without assigning a currency
 
 ### Requirement: Stable project and session identity
 

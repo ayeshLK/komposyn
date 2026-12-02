@@ -41,7 +41,7 @@ The host SHALL require separate explicit once approval for each filesystem discl
 
 ### Requirement: Exact-file read
 
-The read_file tool SHALL read one eligible regular file from the approved retained object and return bounded approved contents to the same provider destination.
+The read_file tool SHALL read one eligible regular file from the approved retained object and return bounded approved contents to the same provider destination only when the contents are valid UTF-8.
 
 #### Scenario: Outside the working directory
 
@@ -52,6 +52,11 @@ The read_file tool SHALL read one eligible regular file from the approved retain
 
 - **WHEN** the host cannot retain or confirm the eligible approved object
 - **THEN** the host withholds the result
+
+#### Scenario: Approved file contains invalid UTF-8
+
+- **WHEN** the file passes approval and filesystem checks but the captured bytes are invalid UTF-8
+- **THEN** the host withholds the file contents from the provider
 
 #### Scenario: Complete disclosure cannot fit
 

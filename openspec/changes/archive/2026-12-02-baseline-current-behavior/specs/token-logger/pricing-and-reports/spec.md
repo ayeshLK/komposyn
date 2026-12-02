@@ -27,7 +27,17 @@ Core SHALL synchronize the embedded pricing catalog locally and idempotently, pr
 
 ### Requirement: Cost calculation and provenance
 
-Core SHALL use exact rates and round the final estimate once per event to integer microunits. Reports SHALL distinguish provider-reported, stored calculated, and catalog-estimated costs.
+Core SHALL use exact rates and round the final estimate once per event to integer microunits. Reports SHALL keep provider-reported costs and catalog estimates distinct.
+
+#### Scenario: Reported cost fallback
+
+- **WHEN** an event has a stored cost with status `reported` and no dedicated provider cost amount
+- **THEN** the query uses that stored amount as the provider-reported cost and calculates the estimate independently
+
+#### Scenario: Stored calculated cost
+
+- **WHEN** an event has a stored cost with status `calculated` but the catalog cannot estimate the event
+- **THEN** the report leaves the estimate unknown
 
 #### Scenario: Usage with subset counts
 

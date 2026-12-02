@@ -10,10 +10,10 @@ Define bounded client-tool dispatch and approval for temporary plans and structu
 
 The runtime SHALL dispatch only complete, valid calls for tools advertised on a supported client-tool route. It SHALL correlate results to provider call IDs and enforce turn and result budgets.
 
-#### Scenario: Invalid or unadvertised call
+#### Scenario: Protocol-invalid tool batch
 
-- **WHEN** the provider supplies a partial, malformed, unknown, or unavailable call
-- **THEN** the runtime produces a refusal without executing it
+- **WHEN** the provider returns an invalid tool-call completion, malformed or unadvertised call, duplicate call ID, or ID already used in the conversation
+- **THEN** the runtime stops the entire turn before executing any call in that batch and sends no provider continuation
 
 #### Scenario: Tool turn reaches a bound
 
